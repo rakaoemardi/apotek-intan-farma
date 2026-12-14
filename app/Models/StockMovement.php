@@ -5,13 +5,14 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+
 class StockMovement extends Model
 {
     protected $fillable = [
         'medicine_id',
         'medicine_batch_id',
         'user_id',
-        'movement_type',
+        'movement_type',   // in | out
         'quantity',
         'reference_type',
         'reference_id',
@@ -19,25 +20,28 @@ class StockMovement extends Model
         'moved_at',
     ];
 
-    protected function casts(): array
-    {
-        return [
-            'moved_at' => 'datetime',
-        ];
-    }
+    protected $casts = [
+        'moved_at' => 'datetime',
+    ];
 
-    public function medicine(): BelongsTo
+    public function medicine()
     {
         return $this->belongsTo(Medicine::class);
     }
 
-    public function medicineBatch(): BelongsTo
+    public function batch()
     {
-        return $this->belongsTo(MedicineBatch::class);
+        return $this->belongsTo(MedicineBatch::class, 'medicine_batch_id');
     }
 
-    public function user(): BelongsTo
+    public function user()
     {
         return $this->belongsTo(User::class);
     }
+
+    public function medicineBatch(): BelongsTo
+    {
+    return $this->belongsTo(MedicineBatch::class);
+    }
+
 }

@@ -1,3 +1,4 @@
+
 <?php
 
 use Illuminate\Database\Migrations\Migration;
@@ -8,15 +9,19 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('medicine_batches', function (Blueprint $table) {
-            $table->integer('remaining_quantity')->default(0);
-        });
+        if (!Schema::hasColumn('medicine_batches', 'remaining_quantity')) {
+            Schema::table('medicine_batches', function (Blueprint $table) {
+                $table->integer('remaining_quantity')->default(0);
+            });
+        }
     }
 
     public function down(): void
     {
-        Schema::table('medicine_batches', function (Blueprint $table) {
-            $table->dropColumn('remaining_quantity');
-        });
+        if (Schema::hasColumn('medicine_batches', 'remaining_quantity')) {
+            Schema::table('medicine_batches', function (Blueprint $table) {
+                $table->dropColumn('remaining_quantity');
+            });
+        }
     }
 };
