@@ -1,0 +1,394 @@
+diff --git a/app/Http/Controllers/SaleController.php b/app/Http/Controllers/SaleController.php
+index 746799b..6b6ba80 100644
+--- a/app/Http/Controllers/SaleController.php
++++ b/app/Http/Controllers/SaleController.php
+@@ -52,18 +52,31 @@ class SaleController extends Controller
+     // Detail transaksi penjualan
+     public function show(Sale $sale)
+     {
++        if (request()->boolean('cetak') || ! view()->exists('sales.show')) {
++            // Preserve existing print links while using the dedicated receipt route.
++            $paper = request()->query('kertas');
++            $paper = in_array($paper, ['58', '80'], true) ? $paper : '80';
++
++            return redirect()->route('sales.receipt', ['sale' => $sale, 'paper' => $paper]);
++        }
++
+         $sale->load([
+             'user',
+             'details.medicine',
+             'details.medicineBatch',
+         ]);
+-        if (request()->boolean('cetak') || ! view()->exists('sales.show')) {
+-        return view('sales.nota', compact('sale'));
+-        }
+ 
+         return view('sales.show', compact('sale'));
+     }
+ 
++    // Nota thermal: read-only, without customer or payment dependencies.
++    public function receipt(Sale $sale, string $paper = '80')
++    {
++        $sale->load(['user', 'details.medicine']);
++
++        return view('sales.nota', compact('sale', 'paper'));
++    }
++
+     // Simpan transaksi penjualan menggunakan FEFO
+     public function store(Request $request)
+     {
+diff --git a/resources/views/sales/nota.blade.php b/resources/views/sales/nota.blade.php
+index 3fdb657..572f56e 100644
+--- a/resources/views/sales/nota.blade.php
++++ b/resources/views/sales/nota.blade.php
+@@ -1,8 +1,4 @@
+ @php
+-    $requestedPaper = request()->query('kertas');
+-    $hasRequestedPaper = in_array($requestedPaper, ['58', '80'], true);
+-    $paper = $hasRequestedPaper ? $requestedPaper : '80';
+-
+     $rupiah = static function ($amount): string {
+         $number = (float) $amount;
+         $decimals = floor($number) === $number ? 0 : 2;
+@@ -33,9 +29,15 @@
+             padding: 20px 12px 0;
+         }
+         .actions a { color: #086046; }
+-        .actions label { display: flex; align-items: center; gap: 6px; }
+-        .actions select, .actions button { font: inherit; }
+-        .actions select { padding: 7px; }
++        .actions .paper-option {
++            padding: 7px 10px;
++            border: 1px solid #087f5b;
++            border-radius: 6px;
++            text-decoration: none;
++        }
++        .actions [aria-current="page"] { background: #087f5b; color: white; }
++        .actions button { font: inherit; }
++        .print-help { text-align: center; padding: 0 12px; }
+         .actions button {
+             border: 0;
+             border-radius: 6px;
+@@ -45,7 +47,7 @@
+             cursor: pointer;
+         }
+         body { --receipt-width: 72mm; }
+-        body[data-paper="58"] { --receipt-width: 48mm; }
++        body[data-paper="58"] { --receipt-width: 48mm; font-size: 11px; }
+         .receipt {
+             width: min(calc(100% - 24px), var(--receipt-width));
+             margin: 12px auto 24px;
+@@ -69,31 +71,34 @@
+         th:last-child { width: 42%; }
+         .item-info { display: block; font-size: 11px; }
+         .amount { font-variant-numeric: tabular-nums; }
+-        .total { margin: 4px 0; font-weight: 700; }
++        .total { margin: 4px 0; font-size: 1.15em; font-weight: 700; }
++        .thanks { text-align: center; border-top: 1px dashed #68736e; padding-top: 8px; }
+ 
+-        @page { size: auto; margin: 2mm; }
++        /* Roll width and length are selected in the printer driver. */
++        @page { size: auto; margin: 0; }
+         @media print {
+-            body { background: white; color: black; font-size: 11px; }
+-            .actions { display: none; }
++            html, body { margin: 0; padding: 0; background: white; color: black; }
++            body { font-size: 12px; }
++            body[data-paper="58"] { font-size: 10px; }
++            .actions, .print-help { display: none !important; }
+             .receipt { width: 100%; max-width: var(--receipt-width); margin: 0 auto; padding: 0; border: 0; }
+             .receipt h1 { font-size: 15px; }
+             .item-info { font-size: 10px; }
+-            tr, .totals { break-inside: avoid; }
++            tr, .totals { break-inside: avoid; page-break-inside: avoid; }
+             thead { display: table-header-group; }
+         }
+     </style>
+ </head>
+ <body data-paper="{{ $paper }}">
+     <nav class="actions" aria-label="Aksi nota">
+-        <a href="{{ route('sales.index') }}">Kembali ke penjualan</a>
+-        <label for="paper-width">Kertas
+-            <select id="paper-width">
+-                <option value="58" @selected($paper === '58')>58 mm</option>
+-                <option value="80" @selected($paper === '80')>80 mm</option>
+-            </select>
+-        </label>
+-        <button type="button" id="print-receipt">Cetak nota</button>
++        <a href="{{ route('sales.show', $sale) }}">Kembali ke detail</a>
++        <a class="paper-option" href="{{ route('sales.receipt', ['sale' => $sale, 'paper' => '58']) }}"
++           @if($paper === '58') aria-current="page" @endif>58 mm</a>
++        <a class="paper-option" href="{{ route('sales.receipt', ['sale' => $sale, 'paper' => '80']) }}"
++           @if($paper === '80') aria-current="page" @endif>80 mm</a>
++        <button type="button" id="print-receipt">Cetak Nota</button>
+     </nav>
++    <p class="print-help">Pilih kertas {{ $paper }} mm pada printer, skala 100%, tanpa header/footer.</p>
+ 
+     <main class="receipt">
+         <header>
+@@ -105,7 +110,6 @@
+             <div class="pair"><dt>No. nota</dt><dd>{{ $sale->invoice_number }}</dd></div>
+             <div class="pair"><dt>Tanggal</dt><dd>{{ $sale->sold_at?->format('d/m/Y H:i') ?? '—' }}</dd></div>
+             <div class="pair"><dt>Kasir</dt><dd>{{ $sale->user?->name ?? '—' }}</dd></div>
+-            <div class="pair"><dt>Pelanggan</dt><dd>{{ $sale->customer?->name ?? 'Umum' }}</dd></div>
+             <div class="pair"><dt>Status</dt><dd>{{ ucfirst($sale->status ?? '—') }}</dd></div>
+         </dl>
+ 
+@@ -113,7 +117,7 @@
+             <thead>
+                 <tr>
+                     <th scope="col">Obat</th>
+-                    <th scope="col">Jumlah</th>
++                    <th scope="col">Total item</th>
+                 </tr>
+             </thead>
+             <tbody>
+@@ -137,23 +141,14 @@
+ 
+         <dl class="totals">
+             <div class="pair"><dt>Subtotal</dt><dd class="amount">{{ $rupiah($sale->subtotal) }}</dd></div>
+-            <div class="pair"><dt>Diskon</dt><dd class="amount">{{ $rupiah($sale->discount) }}</dd></div>
++            <div class="pair"><dt>Diskon transaksi</dt><dd class="amount">{{ $rupiah($sale->discount) }}</dd></div>
+             <div class="pair total"><dt>Total</dt><dd class="amount">{{ $rupiah($sale->total) }}</dd></div>
+-            <div class="pair"><dt>Pembayaran</dt><dd>{{ ucfirst($sale->payment_method ?? '—') }}</dd></div>
+-            <div class="pair"><dt>Dibayar</dt><dd class="amount">{{ $rupiah($sale->paid_amount) }}</dd></div>
+-            <div class="pair"><dt>Kembalian</dt><dd class="amount">{{ $rupiah($sale->change_amount) }}</dd></div>
+         </dl>
++        <p class="thanks">Terima kasih.</p>
+     </main>
+ 
+     <script>
+-        const paperWidth = document.getElementById('paper-width');
+-        paperWidth.addEventListener('change', () => {
+-            document.body.dataset.paper = paperWidth.value;
+-        });
+         document.getElementById('print-receipt').addEventListener('click', () => window.print());
+-        @if($hasRequestedPaper && request()->boolean('cetak'))
+-            window.addEventListener('load', () => window.print(), { once: true });
+-        @endif
+     </script>
+ </body>
+ </html>
+diff --git a/resources/views/sales/show.blade.php b/resources/views/sales/show.blade.php
+index 1985706..b6e8ea2 100644
+--- a/resources/views/sales/show.blade.php
++++ b/resources/views/sales/show.blade.php
+@@ -153,10 +153,10 @@
+             <i class="bi bi-cart-plus"></i> Transaksi Baru
+         </a>
+ 
+-    <a href="{{ route('sales.show', ['sale' => $sale, 'cetak' => 1]) }}"
+-   class="btn btn-outline-secondary">
+-    <i class="bi bi-printer" aria-hidden="true"></i> Cetak Nota
+-</a>
++        <a href="{{ route('sales.receipt', ['sale' => $sale, 'paper' => '80']) }}"
++           class="btn btn-outline-secondary">
++            <i class="bi bi-printer" aria-hidden="true"></i> Cetak Nota
++        </a>
+     </div>
+ 
+ </div>
+diff --git a/routes/web.php b/routes/web.php
+index 474dd6f..66e6140 100644
+--- a/routes/web.php
++++ b/routes/web.php
+@@ -106,6 +106,10 @@ Route::middleware('auth')->group(function () {
+         Route::get('/sales/create', [SaleController::class, 'create'])
+             ->name('sales.create');
+ 
++        Route::get('/sales/{sale}/nota/{paper?}', [SaleController::class, 'receipt'])
++            ->whereIn('paper', ['58', '80'])
++            ->name('sales.receipt');
++
+         Route::get('/sales/{sale}', [SaleController::class, 'show'])
+             ->name('sales.show');
+     });
+diff --git a/tests/Feature/SaleReceiptTest.php b/tests/Feature/SaleReceiptTest.php
+new file mode 100644
+index 0000000..c75317a
+--- /dev/null
++++ b/tests/Feature/SaleReceiptTest.php
+@@ -0,0 +1,183 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\Medicine;
++use App\Models\MedicineBatch;
++use App\Models\Sale;
++use App\Models\User;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use RuntimeException;
++use Tests\TestCase;
++
++class SaleReceiptTest extends TestCase
++{
++    use RefreshDatabase;
++
++    // Fail before migrating if the test points to the actual pharmacy database.
++    protected function beforeRefreshingDatabase(): void
++    {
++        if (config('database.default') !== 'sqlite'
++            || config('database.connections.sqlite.database') !== ':memory:') {
++            throw new RuntimeException(
++                'Run with DB_CONNECTION=sqlite DB_DATABASE=:memory:.'
++            );
++        }
++    }
++
++    private function transaction(): Sale
++    {
++        $cashier = User::factory()->create(['role' => 'kasir']);
++        $medicine = Medicine::create([
++            'medicine_code' => 'MED-RECEIPT',
++            'name' => 'Paramex',
++            'selling_price' => 99999, // The receipt must use the stored sale price.
++        ]);
++        $batch = MedicineBatch::create([
++            'medicine_id' => $medicine->id,
++            'batch_number' => '1',
++            'received_date' => '2026-12-01',
++            'expiry_date' => '2027-12-01',
++            'initial_quantity' => 10,
++            'remaining_quantity' => 8,
++            'purchase_price' => 7000,
++            'selling_price' => 14000,
++        ]);
++        $sale = Sale::create([
++            'invoice_number' => 'INV-THERMAL-001',
++            'user_id' => $cashier->id,
++            'sold_at' => '2026-12-14 09:30:00',
++            'subtotal' => 24500,
++            'discount' => 1500,
++            'total' => 23000,
++            'status' => 'selesai',
++        ]);
++        $sale->details()->create([
++            'medicine_id' => $medicine->id,
++            'medicine_batch_id' => $batch->id,
++            'quantity' => 2,
++            'unit_price' => 12500,
++            'cost_price' => 7000,
++            'discount' => 500,
++            'line_total' => 24500,
++        ]);
++
++        return $sale;
++    }
++
++    public function test_cashier_can_open_both_paper_widths_and_default(): void
++    {
++        $sale = $this->transaction();
++        $this->actingAs($sale->user);
++
++        foreach (['58', '80', null] as $paper) {
++            $parameters = ['sale' => $sale];
++            if ($paper !== null) {
++                $parameters['paper'] = $paper;
++            }
++
++            $this->get(route('sales.receipt', $parameters))
++                ->assertOk()
++                ->assertViewIs('sales.nota')
++                ->assertViewHas('paper', $paper ?? '80')
++                ->assertSee('data-paper="'.($paper ?? '80').'"', false)
++                ->assertSee('Apotek Intan Farma')
++                ->assertSee('INV-THERMAL-001')
++                ->assertSee('14/12/2026 09:30')
++                ->assertSee('Paramex')
++                ->assertSee('2 × Rp 12.500')
++                ->assertSee('Diskon item Rp 500')
++                ->assertSee('Rp 24.500')
++                ->assertSee('Rp 1.500')
++                ->assertSee('Rp 23.000')
++                ->assertDontSee('Rp 99.999')
++                ->assertDontSee('Rp 14.000')
++                ->assertDontSee('Rp 7.000')
++                ->assertDontSee('Pelanggan')
++                ->assertDontSee('Pembayaran')
++                ->assertDontSee('Dibayar')
++                ->assertDontSee('Kembalian')
++                ->assertViewHas('sale', fn (Sale $loaded) =>
++                    $loaded->relationLoaded('details')
++                    && $loaded->details->first()->relationLoaded('medicine')
++                    && ! $loaded->relationLoaded('customer')
++                    && ! $loaded->relationLoaded('payments'));
++        }
++    }
++
++    public function test_admin_can_open_receipt_from_existing_sale_detail(): void
++    {
++        $sale = $this->transaction();
++        $this->actingAs(User::factory()->create(['role' => 'admin']));
++
++        $this->get(route('sales.show', $sale))
++            ->assertOk()
++            ->assertSee('Cetak Nota')
++            ->assertSee(route('sales.receipt', ['sale' => $sale, 'paper' => '80']));
++
++        $this->get(route('sales.receipt', ['sale' => $sale, 'paper' => '80']))
++            ->assertOk()
++            ->assertDontSee('Harga Modal')
++            ->assertDontSee('Laba Kotor');
++    }
++
++    public function test_legacy_print_links_redirect_to_the_new_receipt(): void
++    {
++        $sale = $this->transaction();
++        $this->actingAs($sale->user);
++
++        foreach (['58', '80', 'A4'] as $paper) {
++            $this->get(route('sales.show', [
++                'sale' => $sale, 'cetak' => 1, 'kertas' => $paper,
++            ]))->assertRedirect(route('sales.receipt', [
++                'sale' => $sale, 'paper' => $paper === '58' ? '58' : '80',
++            ]));
++        }
++    }
++
++    public function test_receipt_requires_authentication_and_allowed_role(): void
++    {
++        $sale = $this->transaction();
++        $url = route('sales.receipt', $sale);
++        $this->get($url)->assertRedirect(route('login'));
++
++        $this->actingAs(User::factory()->create(['role' => 'viewer']))
++            ->get($url)
++            ->assertForbidden();
++    }
++
++    public function test_invalid_paper_and_missing_sale_return_not_found(): void
++    {
++        $sale = $this->transaction();
++        $this->actingAs($sale->user);
++
++        $this->get(route('sales.receipt', ['sale' => $sale, 'paper' => 'A4']))
++            ->assertNotFound();
++
++        $this->get(route('sales.receipt', ['sale' => $sale->id + 1000, 'paper' => '58']))
++            ->assertNotFound();
++    }
++
++    public function test_opening_receipt_does_not_change_sale_or_stock(): void
++    {
++        $sale = $this->transaction();
++        $batchId = $sale->details()->firstOrFail()->medicine_batch_id;
++        $this->actingAs($sale->user);
++
++        foreach (['58', '80', '58'] as $paper) {
++            $this->get(route('sales.receipt', ['sale' => $sale, 'paper' => $paper]))
++                ->assertOk();
++        }
++
++        $this->assertDatabaseHas('medicine_batches', [
++            'id' => $batchId, 'remaining_quantity' => 8,
++        ]);
++        $this->assertDatabaseHas('sale_details', [
++            'sale_id' => $sale->id, 'quantity' => 2, 'line_total' => 24500,
++        ]);
++        $this->assertDatabaseHas('sales', ['id' => $sale->id, 'total' => 23000]);
++        $this->assertDatabaseCount('sales', 1);
++        $this->assertDatabaseCount('sale_details', 1);
++        $this->assertDatabaseCount('stock_movements', 0);
++    }
++}
