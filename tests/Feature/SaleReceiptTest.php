@@ -96,7 +96,7 @@ class SaleReceiptTest extends TestCase
                 ->assertDontSee('Pelanggan')
                 ->assertDontSee('Pembayaran')
                 ->assertDontSee('Dibayar')
-                ->assertDontSee('Kembalian')
+                ->assertSeeInOrder(['Uang diterima', '—', 'Kembalian', '—', 'Nominal tunai tidak tercatat.'])
                 ->assertViewHas('sale', fn (Sale $loaded) =>
                     $loaded->relationLoaded('details')
                     && $loaded->details->first()->relationLoaded('medicine')

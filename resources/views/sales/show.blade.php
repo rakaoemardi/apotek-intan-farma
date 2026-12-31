@@ -13,8 +13,7 @@
     $canEditItems = $isAdmin
         && in_array($sale->status, ['selesai', 'completed'], true)
         && (float) $sale->discount == 0
-        && (float) ($sale->paid_amount ?? 0) == 0
-        && (float) ($sale->change_amount ?? 0) == 0
+        && (!$sale->hasReceiptCash() || $sale->hasEditableReceiptCash())
         && $sale->details->isNotEmpty()
         && $sale->details->every(fn ($detail) =>
             $detail->medicine_batch_id && (int) $detail->quantity > 0 && (float) $detail->discount == 0
@@ -49,6 +48,9 @@
         <div class="alert alert-info small">
             Edit jumlah per item atau hapus baris yang dipilih.
             Penambahan mengikuti FEFO tanggal penjualan asli. Sumber stok atau harga berbeda akan menjadi baris baru.
+            @if($sale->hasEditableReceiptCash())
+                Kembalian akan dihitung ulang berdasarkan uang diterima yang tercatat. Pastikan selisih tunai telah diselesaikan.
+            @endif
         </div>
     @elseif($isAdmin)
         <div class="alert alert-warning small">
@@ -126,7 +128,7 @@
                                                   action="{{ route('sales.items.update', ['sale' => $sale, 'detail' => $detail->id]) }}"
                                                   class="d-flex gap-1 align-items-center"
                                                   data-item-edit
-                                                  onsubmit="return confirm('Simpan koreksi jumlah item ini? Stok dan total penjualan akan disesuaikan.');">
+                                                  onsubmit="return confirm('Simpan koreksi jumlah item ini? Stok dan total penjualan akan disesuaikan.{{ $sale->hasEditableReceiptCash() ? ' Kembalian dihitung ulang; pastikan selisih tunai telah diselesaikan.' : '' }}');">
                                                 @csrf
                                                 @method('PUT')
                                                 <input type="hidden" name="revision" value="{{ $sale->revision }}">
@@ -147,7 +149,7 @@
                                                 <form method="POST"
                                                       action="{{ route('sales.items.destroy', ['sale' => $sale, 'detail' => $detail->id]) }}"
                                                       class="d-inline" data-item-delete
-                                                      onsubmit="return confirm('Hapus item ini? Jumlahnya akan dikembalikan ke stok asal.');">
+                                                      onsubmit="return confirm('Hapus item ini? Jumlahnya akan dikembalikan ke stok asal.{{ $sale->hasEditableReceiptCash() ? ' Kembalian dihitung ulang; pastikan selisih tunai telah diselesaikan.' : '' }}');">
                                                     @csrf
                                                     @method('DELETE')
                                                     <input type="hidden" name="revision" value="{{ $sale->revision }}">
@@ -209,6 +211,22 @@
 
         @endif
 
+    </div>
+
+    <div class="card border-0 shadow-sm mt-3">
+        <div class="card-body row g-3">
+            <div class="col-sm-6">
+                <small class="text-muted">Uang diterima</small>
+                <div class="fw-bold">{{ $sale->hasReceiptCash() ? 'Rp '.number_format($sale->paid_amount, 2, ',', '.') : '—' }}</div>
+            </div>
+            <div class="col-sm-6">
+                <small class="text-muted">Kembalian</small>
+                <div class="fw-bold text-success">{{ $sale->hasReceiptCash() ? 'Rp '.number_format($sale->change_amount, 2, ',', '.') : '—' }}</div>
+            </div>
+            @unless($sale->hasReceiptCash())
+                <small class="text-muted">Nominal tunai tidak tercatat.</small>
+            @endunless
+        </div>
     </div>
 
     @if($sale->notes)

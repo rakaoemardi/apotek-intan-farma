@@ -241,9 +241,18 @@
                                     <div id="changePreview" class="h4 fw-bold mb-1" aria-live="polite">—</div>
                                     <div class="small text-muted" id="cashStatus" role="status">Masukkan uang diterima untuk menghitung kembalian.</div>
                                 </div>
-                                <small class="d-block text-muted mt-3">Opsional. Kalkulator kasir sebelum simpan; bukan pencatatan pembayaran.</small>
+                                <small class="d-block text-muted mt-3">Opsional. Jika diisi, nominal tunai dan kembalian disimpan serta dicetak pada nota.</small>
                             </div>
                         @endunless
+                        @if($isEditing && $sale->hasEditableReceiptCash())
+                            <div class="sale-money-panel mb-3">
+                                <label class="form-label" for="cashCorrection">Uang diterima (Rp)</label>
+                                <input type="number" inputmode="decimal" min="0" max="999999999999.99"
+                                       step="0.01" class="form-control" id="cashCorrection" name="cash_preview"
+                                       value="{{ old('cash_preview', $sale->paid_amount) }}" required>
+                                <small class="d-block text-muted mt-2">Kembalian dihitung ulang saat koreksi disimpan. Pastikan selisih tunai telah diselesaikan.</small>
+                            </div>
+                        @endif
 
                         <div class="mb-3">
                             <label class="form-label">Catatan</label>
@@ -635,6 +644,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (cashCents !== null && Number.isFinite(cashCents)) {
                     question += '\nUang diterima: ' + money(cashCents) + '\nKembalian: ' + money(cashCents - totalCents);
                 }
+            }
+            if (document.getElementById('cashCorrection')) {
+                question += '\nKembalian akan dihitung ulang. Pastikan selisih tunai telah diselesaikan.';
             }
             if (!confirm(question)) {
                 event.preventDefault();

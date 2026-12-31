@@ -82,8 +82,13 @@ class SalePricePreviewTest extends TestCase
 
         $sale = Sale::firstOrFail();
         $this->assertSame('15002.00', $sale->total);
-        $this->assertEquals(0, $sale->paid_amount);
-        $this->assertEquals(0, $sale->change_amount);
+        $this->assertSame('20000.00', $sale->paid_amount);
+        $this->assertSame('4998.00', $sale->change_amount);
+        $this->assertSame(Sale::CASH_RECEIPT_METHOD, $sale->payment_method);
+        foreach (['58', '80'] as $paper) {
+            $this->get(route('sales.receipt', ['sale' => $sale, 'paper' => $paper]))
+                ->assertOk()->assertSeeInOrder(['Total', 'Rp 15.002', 'Uang diterima', 'Rp 20.000', 'Kembalian', 'Rp 4.998']);
+        }
         $this->assertDatabaseCount('payments', 0);
         $this->assertSame(0, (int) $first->fresh()->remaining_quantity);
         $this->assertSame(1, (int) $second->fresh()->remaining_quantity);
@@ -129,6 +134,87 @@ class SalePricePreviewTest extends TestCase
             'quoted_total_cents' => 300025,
         ])->assertRedirect();
         $this->assertDatabaseCount('sales', 2);
-        $this->assertDatabaseHas('sales', ['total' => 3000.25, 'paid_amount' => 0, 'change_amount' => 0]);
+        $paid = Sale::where('payment_method', Sale::CASH_RECEIPT_METHOD)->firstOrFail();
+        $this->assertSame('3000.25', $paid->paid_amount);
+        $this->assertSame('0.00', $paid->change_amount);
+        $this->get(route('sales.receipt', ['sale' => $paid, 'paper' => '58']))
+            ->assertOk()->assertSeeInOrder(['Uang diterima', 'Rp 3.000,25', 'Kembalian', 'Rp 0']);
+        $unrecorded = Sale::where('payment_method', 'tunai')->firstOrFail();
+        $this->assertFalse($unrecorded->hasReceiptCash());
+        $this->assertDatabaseHas('sales', ['id' => $unrecorded->id, 'total' => 3000.25, 'paid_amount' => 0, 'change_amount' => 0]);
+        $this->get(route('sales.receipt', ['sale' => $unrecorded, 'paper' => '80']))
+            ->assertOk()->assertSeeInOrder(['Uang diterima', '—', 'Kembalian', '—', 'Nominal tunai tidak tercatat.']);
+    }
+
+    public function test_admin_can_correct_recorded_cash_sale_and_change_without_stock_inconsistency(): void
+    {
+        [$medicine, $first, $second] = $this->stock();
+        $this->actingAs($this->cashier())->post(route('sales.store'), [
+            'items' => [['medicine_id' => $medicine->id, 'quantity' => 3]],
+            'cash_preview' => '15000',
+        ])->assertRedirect();
+        $sale = Sale::firstOrFail();
+        $firstLine = $sale->details()->where('medicine_batch_id', $first->id)->firstOrFail();
+        $secondLine = $sale->details()->where('medicine_batch_id', $second->id)->firstOrFail();
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $this->actingAs($admin)->get(route('sales.edit', $sale))
+            ->assertOk()->assertSee('id="cashCorrection"', false);
+        $this->get(route('sales.show', $sale))->assertOk()->assertSee('data-item-edit', false);
+        $this->put(route('sales.items.update', ['sale' => $sale, 'detail' => $firstLine->id]), [
+            'revision' => 0, 'quantity' => 4,
+        ])->assertSessionHasErrors('cash_preview');
+        $this->assertSame(0, (int) $first->fresh()->remaining_quantity);
+        $this->assertSame(2, (int) $second->fresh()->remaining_quantity);
+        $this->assertDatabaseHas('sales', [
+            'id' => $sale->id, 'revision' => 0, 'total' => 10501.25,
+            'paid_amount' => 15000, 'change_amount' => 4498.75,
+        ]);
+        $this->assertDatabaseCount('stock_movements', 2);
+
+        $this->put(route('sales.items.update', ['sale' => $sale, 'detail' => $firstLine->id]), [
+            'revision' => 0, 'quantity' => 1,
+        ])->assertRedirect(route('sales.show', $sale));
+        $this->assertDatabaseHas('sales', ['id' => $sale->id, 'total' => 7501, 'paid_amount' => 15000, 'change_amount' => 7499, 'revision' => 1]);
+
+        $this->delete(route('sales.items.destroy', ['sale' => $sale, 'detail' => $secondLine->id]), [
+            'revision' => 1,
+        ])->assertRedirect(route('sales.show', $sale));
+        $this->assertDatabaseHas('sales', ['id' => $sale->id, 'total' => 3000.25, 'paid_amount' => 15000, 'change_amount' => 11999.75, 'revision' => 2]);
+        $this->assertSame(1, (int) $first->fresh()->remaining_quantity);
+        $this->assertSame(3, (int) $second->fresh()->remaining_quantity);
+
+        $this->put(route('sales.update', $sale), [
+            'revision' => 2, 'items' => [['medicine_id' => $medicine->id, 'quantity' => 5]],
+            'cash_preview' => '25000',
+        ])->assertRedirect(route('sales.index'));
+        $this->assertDatabaseHas('sales', [
+            'id' => $sale->id, 'total' => 19502.75, 'paid_amount' => 25000,
+            'change_amount' => 5497.25, 'revision' => 3, 'last_edited_by' => $admin->id,
+        ]);
+        $this->assertSame(0, (int) $first->fresh()->remaining_quantity);
+        $this->assertSame(0, (int) $second->fresh()->remaining_quantity);
+        $this->get(route('sales.receipt', ['sale' => $sale, 'paper' => '58']))
+            ->assertOk()->assertSeeInOrder(['Uang diterima', 'Rp 25.000', 'Kembalian', 'Rp 5.497,25']);
+        $this->assertDatabaseCount('payments', 0);
+    }
+
+    public function test_legacy_paid_amounts_are_printed_but_not_recalculated_automatically(): void
+    {
+        [$medicine, $first] = $this->stock();
+        $this->actingAs($this->cashier())->post(route('sales.store'), [
+            'items' => [['medicine_id' => $medicine->id, 'quantity' => 1]],
+            'cash_preview' => '5000',
+        ])->assertRedirect();
+        $sale = Sale::firstOrFail();
+        $sale->update(['payment_method' => 'tunai']);
+        $this->actingAs(User::factory()->create(['role' => 'admin', 'is_active' => true]));
+        $this->get(route('sales.receipt', ['sale' => $sale, 'paper' => '80']))
+            ->assertOk()->assertSeeInOrder(['Uang diterima', 'Rp 5.000', 'Kembalian', 'Rp 1.999,75']);
+        $this->put(route('sales.update', $sale), [
+            'revision' => 0, 'items' => [['medicine_id' => $medicine->id, 'quantity' => 2]],
+            'cash_preview' => '10000',
+        ])->assertSessionHasErrors('items');
+        $this->assertDatabaseHas('sales', ['id' => $sale->id, 'revision' => 0, 'total' => 3000.25, 'paid_amount' => 5000, 'change_amount' => 1999.75]);
+        $this->assertSame(1, (int) $first->fresh()->remaining_quantity);
     }
 }

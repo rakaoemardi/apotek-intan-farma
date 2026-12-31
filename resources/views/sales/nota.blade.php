@@ -143,6 +143,11 @@
             <div class="pair"><dt>Subtotal</dt><dd class="amount">{{ $rupiah($sale->subtotal) }}</dd></div>
             <div class="pair"><dt>Diskon transaksi</dt><dd class="amount">{{ $rupiah($sale->discount) }}</dd></div>
             <div class="pair total"><dt>Total</dt><dd class="amount">{{ $rupiah($sale->total) }}</dd></div>
+            <div class="pair"><dt>Uang diterima</dt><dd class="amount">{{ $sale->hasReceiptCash() ? $rupiah($sale->paid_amount) : '—' }}</dd></div>
+            <div class="pair"><dt>Kembalian</dt><dd class="amount">{{ $sale->hasReceiptCash() ? $rupiah($sale->change_amount) : '—' }}</dd></div>
+            @unless($sale->hasReceiptCash())
+                <small>Nominal tunai tidak tercatat.</small>
+            @endunless
         </dl>
         <p class="thanks">Terima kasih.</p>
     </main>

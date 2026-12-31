@@ -66,6 +66,7 @@ class SaleAdminController extends Controller
             'items.*.medicine_id' => 'required|integer|distinct|exists:medicines,id',
             'items.*.quantity' => 'required|integer|min:1|max:100000',
             'notes' => 'nullable|string|max:1000',
+            'cash_preview' => 'nullable|numeric|decimal:0,2|min:0|max:999999999999.99',
         ]);
 
         DB::transaction(function () use ($sale, $data) {
@@ -126,7 +127,7 @@ class SaleAdminController extends Controller
                 'subtotal' => $subtotal / 100,
                 'total' => $subtotal / 100,
                 'notes' => $data['notes'] ?? null,
-            ]);
+            ] + $this->cashFieldsForTotal($current, $subtotal, $data['cash_preview'] ?? null));
             $current->forceFill(['last_edited_by' => auth()->id()])->save();
         }, 3);
 
@@ -252,7 +253,32 @@ class SaleAdminController extends Controller
             'subtotal' => $subtotalCents / 100,
             'total' => $subtotalCents / 100,
             'last_edited_by' => auth()->id(),
-        ])->save();
+        ] + $this->cashFieldsForTotal($sale, $subtotalCents))->save();
+    }
+
+    private function cashFieldsForTotal(Sale $sale, int $totalCents, $correctedCash = null): array
+    {
+        if (!$sale->hasEditableReceiptCash()) {
+            if ($correctedCash !== null) {
+                throw ValidationException::withMessages([
+                    'cash_preview' => 'Uang diterima hanya dapat dikoreksi pada transaksi dengan tunai tercatat.',
+                ]);
+            }
+
+            return [];
+        }
+
+        $cashCents = $this->cents($correctedCash ?? $sale->paid_amount);
+        if ($cashCents < $totalCents) {
+            throw ValidationException::withMessages([
+                'cash_preview' => 'Uang diterima kurang dari total baru. Gunakan Edit Transaksi untuk mengoreksi uang diterima.',
+            ]);
+        }
+
+        return [
+            'paid_amount' => $cashCents / 100,
+            'change_amount' => ($cashCents - $totalCents) / 100,
+        ];
     }
 
     private function authorizeAdmin(): void
@@ -279,11 +305,10 @@ class SaleAdminController extends Controller
     {
         abort_unless(in_array($sale->status, ['selesai', 'completed'], true), 409, 'Transaksi tidak aktif.');
 
-        // The current pharmacy workflow has no discount or payment module.
+        // Recalculate change only for valid cash from this sale form.
         // Do not silently change a legacy transaction's discount/payment data.
         if ($this->cents($sale->discount) !== 0
-            || $this->cents($sale->paid_amount ?? 0) !== 0
-            || $this->cents($sale->change_amount ?? 0) !== 0
+            || ($sale->hasReceiptCash() && !$sale->hasEditableReceiptCash())
             || $sale->details()->where('discount', '!=', 0)->exists()) {
             throw ValidationException::withMessages([
                 'items' => 'Transaksi lama dengan diskon atau pembayaran tidak dapat diedit otomatis.',

@@ -277,16 +277,23 @@ class SaleController extends Controller
                         .number_format($subtotalCents / 100, 2, ',', '.').'.',
                 ]);
             }
-            if (isset($data['cash_preview']) && $this->priceInCents($data['cash_preview']) < $subtotalCents) {
+            $cashCents = isset($data['cash_preview']) ? $this->priceInCents($data['cash_preview']) : null;
+            if ($cashCents !== null && $cashCents < $subtotalCents) {
                 throw ValidationException::withMessages([
                     'cash_preview' => 'Uang diterima kurang dari total penjualan. Periksa kembali jumlah uang.',
                 ]);
             }
-            // Cash and change are a cashier calculator only, not payment records.
+            // Store only explicitly entered cash in the existing sales columns.
+            // Never trust a client-supplied change amount or create payment records.
+            $cash = $cashCents === null ? [] : [
+                'paid_amount' => $cashCents / 100,
+                'change_amount' => ($cashCents - $subtotalCents) / 100,
+                'payment_method' => Sale::CASH_RECEIPT_METHOD,
+            ];
             $sale->update([
                 'subtotal' => $subtotalCents / 100,
                 'total' => $subtotalCents / 100,
-            ]);
+            ] + $cash);
 
             return $sale;
         });
