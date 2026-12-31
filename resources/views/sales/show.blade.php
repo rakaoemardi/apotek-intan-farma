@@ -54,11 +54,11 @@
     @if($canEditItems)
         <div class="alert alert-info small">
             Edit jumlah per item atau hapus baris yang dipilih.
-            Penambahan mengikuti FEFO tanggal penjualan asli. Batch atau harga berbeda akan menjadi baris baru.
+            Penambahan mengikuti FEFO tanggal penjualan asli. Sumber stok atau harga berbeda akan menjadi baris baru.
         </div>
     @elseif($isAdmin)
         <div class="alert alert-warning small">
-            Koreksi per item tidak tersedia untuk transaksi tidak aktif, data batch tidak lengkap,
+            Koreksi per item tidak tersedia untuk transaksi tidak aktif, data sumber stok tidak lengkap,
             atau transaksi lama dengan diskon/pembayaran.
         </div>
     @endif
@@ -100,7 +100,7 @@
                     <thead class="table-light">
                         <tr>
                             <th>Obat</th>
-                            <th>Batch</th>
+                            <th>Kedaluwarsa</th>
                             <th>Jumlah</th>
                             <th>Harga Jual</th>
                             <th>Subtotal</th>
@@ -114,7 +114,7 @@
                         @foreach($sale->details as $detail)
                             <tr>
                                 <td>{{ $detail->medicine?->name ?? '-' }}</td>
-                                <td>{{ $detail->medicineBatch?->batch_number ?? '-' }}</td>
+                                <td>{{ $detail->medicineBatch?->expiry_date?->format('d/m/Y') ?? '-' }}</td>
                                 <td>
                                     {{ $detail->quantity }}
                                     {{ $detail->medicine?->unit }}
@@ -142,7 +142,7 @@
                                                        min="1" max="100000" step="1"
                                                        class="form-control form-control-sm"
                                                        style="width: 85px"
-                                                       aria-label="Jumlah baru {{ $detail->medicine?->name ?? 'obat' }} batch {{ $detail->medicineBatch?->batch_number ?? '-' }}"
+                                                       aria-label="Jumlah baru {{ $detail->medicine?->name ?? 'obat' }} kedaluwarsa {{ $detail->medicineBatch?->expiry_date?->format('d/m/Y') ?? '-' }}"
                                                        required>
                                                 <button type="submit" class="btn btn-sm btn-outline-warning">
                                                     <i class="bi bi-pencil-square"></i> Edit
@@ -153,7 +153,7 @@
                                                 <form method="POST"
                                                       action="{{ route('sales.items.destroy', ['sale' => $sale, 'detail' => $detail->id]) }}"
                                                       class="d-inline" data-item-delete
-                                                      onsubmit="return confirm('Hapus item ini? Jumlahnya akan dikembalikan ke batch asal.');">
+                                                      onsubmit="return confirm('Hapus item ini? Jumlahnya akan dikembalikan ke stok asal.');">
                                                     @csrf
                                                     @method('DELETE')
                                                     <input type="hidden" name="revision" value="{{ $sale->revision }}">

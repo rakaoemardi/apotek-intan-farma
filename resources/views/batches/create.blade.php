@@ -48,17 +48,6 @@
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label">Nomor Batch</label>
-                    <input type="text"
-                           class="form-control"
-                           value="Otomatis"
-                           readonly>
-                    <small class="text-muted">
-                        Nomor batch dibuat otomatis berdasarkan obat yang dipilih.
-                    </small>
-                </div>
-
-                <div class="mb-3">
                     <label class="form-label">Tanggal Stok Masuk</label>
                     <input type="date"
                            name="received_date"
@@ -74,6 +63,7 @@
                            class="form-control"
                            value="{{ old('expiry_date') }}"
                            required>
+                    <small class="text-muted">Stok dengan tanggal kedaluwarsa terdekat dikeluarkan terlebih dahulu (FEFO).</small>
                 </div>
 
                 <div class="mb-3">

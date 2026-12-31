@@ -82,7 +82,9 @@ class SaleItemCorrectionTest extends TestCase
     {
         $this->actingAs($this->admin);
         $this->get(route('sales.show', $this->sale))->assertOk()
-            ->assertSee('data-item-edit', false)->assertSee('data-item-delete', false);
+            ->assertSee('data-item-edit', false)->assertSee('data-item-delete', false)
+            ->assertDontSee('<th>Batch</th>', false)
+            ->assertSee('<th>Kedaluwarsa</th>', false);
 
         $this->put($this->url('sales.items.update', $this->lineA), ['revision' => 0, 'quantity' => 2])
             ->assertRedirect(route('sales.show', $this->sale));

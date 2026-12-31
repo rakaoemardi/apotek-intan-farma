@@ -38,7 +38,7 @@
                 </div>
             </form>
             @if($totalBatch > 1000)
-                <p class="small text-muted mt-2 mb-0">Persempit filter agar dapat mencetak maksimal 1.000 batch.</p>
+                <p class="small text-muted mt-2 mb-0">Persempit filter agar dapat mencetak maksimal 1.000 entri stok.</p>
             @endif
         </div>
     </div>
@@ -47,9 +47,9 @@
 
     <div class="card border-0 shadow-sm">
         <div class="card-body">
-            <h5>Rincian Batch</h5>
+            <h5>Rincian Stok</h5>
             <p class="text-muted">Menampilkan {{ $batches->firstItem() ?? 0 }}–{{ $batches->lastItem() ?? 0 }}
-                dari {{ $totalBatch }} batch.</p>
+                dari {{ $totalBatch }} entri stok.</p>
             <div class="table-responsive">
                 @include('reports.partials.expiry-table')
             </div>

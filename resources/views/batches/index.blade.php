@@ -48,7 +48,7 @@
             <div class="card bg-danger text-white">
                 <div class="card-body">
                     <h6>Hampir Kedaluwarsa</h6>
-                    <h3>{{ $hampirExpired->count() }} Batch</h3>
+                    <h3>{{ $hampirExpired->count() }} entri stok</h3>
                 </div>
             </div>
         </div>
@@ -57,7 +57,7 @@
             <div class="card bg-dark text-white">
                 <div class="card-body">
                     <h6>Sudah Kedaluwarsa</h6>
-                    <h3>{{ $sudahExpired->count() }} Batch</h3>
+                    <h3>{{ $sudahExpired->count() }} entri stok</h3>
                 </div>
             </div>
         </div>
@@ -86,8 +86,7 @@
                 @foreach($hampirExpired as $batch)
                     <li>
                         {{ $batch->medicine->name ?? '-' }}
-                        — Batch {{ $batch->batch_number }}
-                        — {{ $batch->expiry_date->format('d-m-Y') }}
+                        — Kedaluwarsa: {{ $batch->expiry_date->format('d-m-Y') }}
                     </li>
                 @endforeach
             </ul>
@@ -119,7 +118,6 @@
                         <th>No</th>
                         <th>Kode Obat</th>
                         <th>Nama Obat</th>
-                        <th>Batch</th>
                         <th>Stok Awal</th>
                         <th>Stok Tersisa</th>
                         <th>Tanggal Masuk</th>
@@ -150,7 +148,6 @@
                                 {{ $batch->medicine->name ?? '-' }}
                             </td>
 
-                            <td>{{ $batch->batch_number }}</td>
 
                             <td>{{ number_format($batch->initial_quantity) }}</td>
 
@@ -179,7 +176,7 @@
 
                     @empty
                         <tr>
-                            <td colspan="9" class="text-center">
+                            <td colspan="8" class="text-center">
                                 Belum ada data stok obat.
                             </td>
                         </tr>

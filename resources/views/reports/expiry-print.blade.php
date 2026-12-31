@@ -15,7 +15,7 @@
         .report-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 10px; }
         .report-table td, .report-table th { border: 1px solid #777; padding: 5px; vertical-align: top; overflow-wrap: anywhere; }
         .report-table th:first-child { width: 4%; } .report-table th:nth-child(3) { width: 19%; }
-        .report-table th:nth-child(4) { width: 7%; } .report-table th:nth-child(8) { width: 14%; }
+        .report-table th:nth-child(4) { width: 13%; } .report-table th:nth-child(7) { width: 14%; }
         .text-end { text-align: right; } .text-center { text-align: center; }
         .actions { display: flex; gap: 12px; margin-bottom: 14px; }
         @page { size: A4 landscape; margin: 10mm; }

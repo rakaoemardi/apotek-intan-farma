@@ -4,7 +4,6 @@
             <th>No.</th>
             <th>Kode Obat</th>
             <th>Nama Obat</th>
-            <th>Batch</th>
             <th>Tanggal Masuk</th>
             <th>Kedaluwarsa</th>
             <th class="text-end">Stok Tersisa</th>
@@ -21,7 +20,6 @@
                 <td>{{ ($printing ? 1 : $batches->firstItem()) + $loop->index }}</td>
                 <td>{{ $batch->medicine?->medicine_code ?? '-' }}</td>
                 <td>{{ $batch->medicine?->name ?? ('Obat #'.$batch->medicine_id) }}</td>
-                <td>{{ $batch->batch_number }}</td>
                 <td>{{ $batch->received_date?->format('d/m/Y') ?? '-' }}</td>
                 <td>{{ $batch->expiry_date?->format('d/m/Y') ?? '-' }}</td>
                 <td class="text-end">{{ number_format($batch->remaining_quantity, 0, ',', '.') }}
@@ -40,7 +38,7 @@
                 </td>
             </tr>
         @empty
-            <tr><td colspan="9" class="text-center">Tidak ada stok yang sesuai dengan filter.</td></tr>
+            <tr><td colspan="8" class="text-center">Tidak ada stok yang sesuai dengan filter.</td></tr>
         @endforelse
     </tbody>
 </table>

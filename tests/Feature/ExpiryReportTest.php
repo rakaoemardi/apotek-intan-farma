@@ -49,6 +49,8 @@ class ExpiryReportTest extends TestCase
     {
         $this->actingAs($this->fixture());
         $this->get(route('reports.expiry'))->assertOk()
+            ->assertDontSee('<th>Batch</th>', false)
+            ->assertSee('<th>Kedaluwarsa</th>', false)
             ->assertViewHas('totalBatch', 23)->assertViewHas('totalStok', 46)
             ->assertViewHas('totalModal', 46000.0)
             ->assertViewHas('expiredCount', 21)->assertViewHas('nearCount', 2)
@@ -79,7 +81,9 @@ class ExpiryReportTest extends TestCase
             'status' => 'attention', 'cetak' => 1,
         ]))->assertOk()->assertViewIs('reports.expiry-print')
             ->assertViewHas('batches', fn ($rows) => $rows->count() === 23)
-            ->assertSee('APOTEK INTAN FARMA');
+            ->assertSee('APOTEK INTAN FARMA')
+            ->assertDontSee('<th>Batch</th>', false)
+            ->assertSee('<th>Kedaluwarsa</th>', false);
         $this->assertDatabaseCount('medicine_batches', 25);
         $this->assertSame(48, (int) MedicineBatch::sum('remaining_quantity'));
     }

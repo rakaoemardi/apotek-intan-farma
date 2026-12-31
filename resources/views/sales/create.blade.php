@@ -132,10 +132,10 @@
                         <div class="alert alert-info small">
                             @if($isEditing)
                                 Jumlah lama sudah termasuk dalam batas koreksi.
-                                Pengurangan dikembalikan ke batch asal; tambahan memakai FEFO yang valid pada tanggal penjualan.
-                                Harga jumlah lama tidak berubah. Tambahan memakai harga batch saat ini.
+                                Pengurangan dikembalikan ke stok asal; tambahan memakai FEFO yang valid pada tanggal penjualan.
+                                Harga jumlah lama tidak berubah. Tambahan memakai harga stok saat ini.
                             @else
-                                Harga dan total penjualan dihitung oleh sistem berdasarkan batch FEFO yang digunakan.
+                                Harga dan total penjualan dihitung oleh sistem berdasarkan stok FEFO yang digunakan.
                             @endif
                         </div>
 

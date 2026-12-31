@@ -52,11 +52,23 @@ class MedicineBatchSortTest extends TestCase
             $selected = $sort === 'invalid' ? 'expiry' : $sort;
             $this->actingAs($admin)->get(route('batches.index', ['sort' => $sort]))
                 ->assertOk()
+                ->assertDontSee('<th>Batch</th>', false)
+                ->assertSee('<th>Kedaluwarsa</th>', false)
                 ->assertViewHas('sort', $selected)
                 ->assertViewHas('batches', fn ($batches) =>
                     $batches->pluck('id')->all() === $expected
                     && str_contains($batches->url(2), 'sort='.$selected));
         }
+        $this->actingAs($admin)->get(route('batches.index'))
+            ->assertOk()
+            ->assertViewHas('sort', 'expiry')
+            ->assertViewHas('batches', fn ($batches) => $batches->pluck('id')->all() === [$a, $c, $b])
+            ->assertSeeInOrder(['01-01-2029', '01-02-2029', '01-03-2029']);
+        $this->actingAs($admin)->get(route('batches.create'))
+            ->assertOk()
+            ->assertDontSee('Nomor Batch')
+            ->assertSee('Tanggal Kedaluwarsa');
+
         $this->assertDatabaseHas('medicine_batches', ['id' => $a, 'remaining_quantity' => 10]);
         $this->assertDatabaseHas('medicine_batches', ['id' => $b, 'remaining_quantity' => 10]);
         $this->assertDatabaseHas('medicine_batches', ['id' => $c, 'remaining_quantity' => 10]);

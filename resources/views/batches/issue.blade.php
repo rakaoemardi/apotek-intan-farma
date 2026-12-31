@@ -23,7 +23,7 @@
             @endif
 
             <div class="alert alert-info">
-                Sistem akan mengambil stok dari batch dengan tanggal
+                Sistem akan mengambil stok dengan tanggal
                 kedaluwarsa paling dekat terlebih dahulu.
             </div>
 

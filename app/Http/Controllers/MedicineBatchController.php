@@ -148,7 +148,7 @@ class MedicineBatchController extends Controller
                 'quantity' => $batch->initial_quantity,
                 'reference_type' => 'initial',
                 'reference_id' => $batch->id,
-                'notes' => 'Penerimaan stok batch ' . $batchNumber,
+                'notes' => 'Penerimaan stok, kedaluwarsa ' . $batch->expiry_date->format('d-m-Y'),
                 'moved_at' => now(),
             ]);
 
@@ -160,7 +160,7 @@ class MedicineBatchController extends Controller
             ->route('batches.index')
             ->with(
                 'success',
-                'Stok masuk berhasil. Nomor batch: ' . $batch->batch_number
+                'Stok masuk berhasil. Tanggal kedaluwarsa: ' . $batch->expiry_date->format('d-m-Y')
             );
     }
 
