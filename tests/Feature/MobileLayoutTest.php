@@ -57,7 +57,7 @@ class MobileLayoutTest extends TestCase
 
         foreach ([
             'categories.index', 'medicines.index', 'batches.index',
-            'stock-movements.index', 'sales.index', 'reports.sales', 'reports.expiry',
+            'stock-movements.index', 'sales.index', 'reports.expiry',
         ] as $name) {
             $this->get(route($name))
                 ->assertOk()
@@ -66,6 +66,13 @@ class MobileLayoutTest extends TestCase
                 ->assertSee(asset('js/apotek-responsive.js'), false)
                 ->assertSee('href="#mainContent"', false);
         }
+
+        $this->get(route('reports.sales'))
+            ->assertOk()->assertSee('id="sales-report-chart"', false)
+            ->assertSee('id="gross-profit-chart"', false)
+            ->assertSee('id="top-selling-medicines"', false)
+            ->assertDontSee('table-responsive record-view', false)
+            ->assertSee(asset('js/apotek-responsive.js'), false);
 
         $this->get(route('reports.sales', ['cetak' => 1]))
             ->assertOk()

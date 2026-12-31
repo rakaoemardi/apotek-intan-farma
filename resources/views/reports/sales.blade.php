@@ -37,17 +37,8 @@
 
     @include('reports.partials.sales-summary')
 
-    @include('reports.partials.sales-chart')
-
-    <div class="card border-0 shadow-sm">
-        <div class="card-body">
-            <h5>Rincian Transaksi</h5>
-            <p class="text-muted mb-2">Menampilkan {{ $sales->firstItem() ?? 0 }}–{{ $sales->lastItem() ?? 0 }} dari {{ $totalTransaksi }} transaksi.</p>
-            <div class="table-responsive record-view">
-                @include('reports.partials.sales-table')
-            </div>
-            {{ $sales->links('pagination::bootstrap-5') }}
-        </div>
-    </div>
+    @include('reports.partials.sales-chart', ['chartMetric' => 'revenue'])
+    @include('reports.partials.sales-chart', ['chartMetric' => 'profit'])
+    @include('reports.partials.top-medicines')
 </div>
 @endsection

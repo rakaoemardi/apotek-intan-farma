@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Sale;
+use App\Models\SaleDetail;
 use App\Models\MedicineBatch;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -42,7 +43,7 @@ class ReportController extends Controller
 
         // All report queries read a consistent snapshot of the SQLite database.
         $data = \Illuminate\Support\Facades\DB::transaction(function () use (
-            $startDate, $endDate, $queryParams, $printing
+            $startDate, $endDate, $printing
         ) {
             // Eloquent's SoftDeletes scope excludes deleted invoices.
             $query = Sale::query()->whereIn('status', ['selesai', 'completed']);
@@ -55,7 +56,7 @@ class ReportController extends Controller
 
             $totalTransaksi = (clone $query)->count();
             $totalPenjualan = round((float) (clone $query)->sum('total'), 2);
-            $details = \App\Models\SaleDetail::query()
+            $details = SaleDetail::query()
                 ->whereIn('sale_id', (clone $query)->select('sales.id'))
                 ->selectRaw('COALESCE(SUM(quantity), 0) AS item_count')
                 ->selectRaw('COALESCE(SUM(quantity * cost_price), 0) AS cost_total')
@@ -65,23 +66,23 @@ class ReportController extends Controller
             $labaKotor = round($totalPenjualan - $totalModal, 2);
             $missingDetails = (clone $query)->whereDoesntHave('details')->count();
 
-            // Use all matching invoices, not just the current table page. The print
-            // route deliberately skips the chart query and keeps its original model.
-            $chart = $printing ? null : $this->salesChart($query, $startDate, $endDate, $totalTransaksi);
-
-            $rows = $query->with(['user', 'details:id,sale_id,quantity,cost_price'])
-                ->orderByDesc('sold_at')->orderByDesc('id');
-
+            // Analytics uses every matching invoice. Do not fetch transaction rows
+            // on screen; retain the original, complete transaction table for print.
+            $chart = null;
+            $topMedicines = [];
+            $sales = null;
             if ($printing) {
                 abort_if($totalTransaksi > 1000, 422,
                     'Maksimal 1.000 transaksi per laporan cetak. Persempit periode tanggal.');
-                $sales = $rows->get();
+                $sales = (clone $query)->with(['user', 'details:id,sale_id,quantity,cost_price'])
+                    ->orderByDesc('sold_at')->orderByDesc('id')->get();
             } else {
-                $sales = $rows->paginate(20)->appends($queryParams);
+                $chart = $this->salesChart($query, $startDate, $endDate, $totalTransaksi);
+                $topMedicines = $this->topMedicines($query);
             }
 
             return compact('sales', 'totalTransaksi', 'totalItem',
-                'totalPenjualan', 'totalModal', 'labaKotor', 'missingDetails', 'chart');
+                'totalPenjualan', 'totalModal', 'labaKotor', 'missingDetails', 'chart', 'topMedicines');
         });
 
         return view($printing ? 'reports.sales-print' : 'reports.sales',
@@ -112,7 +113,7 @@ class ReportController extends Controller
             for ($day = $first; $day->lte($last); $day = $day->addDay()) {
                 $points[$day->toDateString()] = [
                     'label' => $day->format('d/m'), 'date' => $day->format('d/m/Y'),
-                    'revenue' => 0.0, 'transactions' => 0,
+                    'revenue' => 0.0, 'transactions' => 0, 'cost' => 0.0, 'profit' => 0.0,
                 ];
             }
         } elseif ($months <= 36) {
@@ -121,7 +122,7 @@ class ReportController extends Controller
             for ($month = $first->startOfMonth(); $month->lte($last); $month = $month->addMonth()) {
                 $points[$month->format('Y-m')] = [
                     'label' => $month->format('m/Y'), 'date' => $month->format('m/Y'),
-                    'revenue' => 0.0, 'transactions' => 0,
+                    'revenue' => 0.0, 'transactions' => 0, 'cost' => 0.0, 'profit' => 0.0,
                 ];
             }
         } else {
@@ -132,16 +133,23 @@ class ReportController extends Controller
                 $label = $finalYear === $year ? (string) $year : $year.'–'.$finalYear;
                 $points[$year] = [
                     'label' => $label, 'date' => $label,
-                    'revenue' => 0.0, 'transactions' => 0,
+                    'revenue' => 0.0, 'transactions' => 0, 'cost' => 0.0, 'profit' => 0.0,
                 ];
             }
         }
 
         // DATE and SUBSTR match the report's date filtering in SQLite and MySQL.
         // The expression is internal; no user input is included in raw SQL.
-        $bucket = "SUBSTR(DATE(sold_at), 1, {$length})";
+        $bucket = "SUBSTR(DATE(sales.sold_at), 1, {$length})";
+        // One aggregated cost row per invoice prevents its total being counted
+        // repeatedly when an invoice contains multiple medicines/batches.
+        $costs = SaleDetail::query()
+            ->whereIn('sale_id', (clone $query)->select('sales.id'))
+            ->selectRaw('sale_id, SUM(quantity * cost_price) AS cost')
+            ->groupBy('sale_id');
         $totals = (clone $query)->toBase()
-            ->selectRaw("{$bucket} AS period_key, COUNT(*) AS transactions, COALESCE(SUM(total), 0) AS revenue")
+            ->leftJoinSub($costs->toBase(), 'detail_costs', 'detail_costs.sale_id', '=', 'sales.id')
+            ->selectRaw("{$bucket} AS period_key, COUNT(*) AS transactions, COALESCE(SUM(sales.total), 0) AS revenue, COALESCE(SUM(detail_costs.cost), 0) AS cost")
             ->groupByRaw($bucket)->get();
 
         foreach ($totals as $row) {
@@ -151,14 +159,38 @@ class ReportController extends Controller
             if (isset($points[$key])) {
                 $points[$key]['revenue'] += (float) $row->revenue;
                 $points[$key]['transactions'] += (int) $row->transactions;
+                $points[$key]['cost'] += (float) $row->cost;
             }
         }
         foreach ($points as &$point) {
             $point['revenue'] = round($point['revenue'], 2);
+            $point['cost'] = round($point['cost'], 2);
+            $point['profit'] = round($point['revenue'] - $point['cost'], 2);
         }
         unset($point);
 
         return ['period' => $period, 'points' => array_values($points)];
+    }
+
+    private function topMedicines(Builder $query): array
+    {
+        // Count units from the same completed, non-deleted invoices; combine
+        // separate batch allocations under one medicine ID, including inactive
+        // medicines sold historically.
+        return SaleDetail::query()
+            ->whereIn('sale_details.sale_id', (clone $query)->select('sales.id'))
+            ->leftJoin('medicines', 'medicines.id', '=', 'sale_details.medicine_id')
+            ->selectRaw('sale_details.medicine_id, medicines.name, medicines.medicine_code, medicines.unit, SUM(sale_details.quantity) AS units_sold')
+            ->groupBy('sale_details.medicine_id', 'medicines.name', 'medicines.medicine_code', 'medicines.unit')
+            ->havingRaw('SUM(sale_details.quantity) > 0')
+            ->orderByDesc('units_sold')->orderBy('medicines.name')->orderBy('sale_details.medicine_id')
+            ->limit(10)->get()->map(fn ($row) => [
+                'id' => (int) $row->medicine_id,
+                'name' => $row->name ?? 'Obat #'.$row->medicine_id,
+                'code' => $row->medicine_code,
+                'unit' => $row->unit ?: 'unit',
+                'quantity' => (int) $row->units_sold,
+            ])->all();
     }
 
     public function expiry(Request $request)
