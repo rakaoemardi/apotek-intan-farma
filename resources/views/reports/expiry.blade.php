@@ -50,7 +50,7 @@
             <h5>Rincian Stok</h5>
             <p class="text-muted">Menampilkan {{ $batches->firstItem() ?? 0 }}–{{ $batches->lastItem() ?? 0 }}
                 dari {{ $totalBatch }} entri stok.</p>
-            <div class="table-responsive">
+            <div class="table-responsive record-view">
                 @include('reports.partials.expiry-table')
             </div>
             {{ $batches->links('pagination::bootstrap-5') }}

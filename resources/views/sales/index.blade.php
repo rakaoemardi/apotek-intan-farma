@@ -98,7 +98,7 @@
     <div class="card border-0 shadow-sm">
         <div class="card-body">
 
-            <div class="table-responsive">
+            <div class="table-responsive record-view">
                 <table class="table table-hover align-middle">
                     <thead class="table-light">
                         <tr>

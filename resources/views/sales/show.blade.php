@@ -89,7 +89,7 @@
     <div class="card border-0 shadow-sm mb-3">
         <div class="card-body">
 
-            <div class="table-responsive">
+            <div class="table-responsive record-view">
                 <table class="table align-middle">
                     <thead class="table-light">
                         <tr>

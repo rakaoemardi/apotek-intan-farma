@@ -214,8 +214,10 @@
         }
     </style>
     @stack('styles')
+    <link rel="stylesheet" href="{{ asset('css/apotek-responsive.css') }}">
 </head>
 <body>
+<a class="skip-to-content" href="#mainContent">Langsung ke konten</a>
 
 <aside class="sidebar offcanvas-lg offcanvas-start" tabindex="-1" id="sidebar" aria-labelledby="sidebarTitle">
     <div class="brand">
@@ -247,7 +249,7 @@
     </div>
 </aside>
 
-<main class="main-content" id="mainContent">
+<main class="main-content" id="mainContent" tabindex="-1">
     <header class="topbar d-flex justify-content-between align-items-center">
         <div class="topbar-heading">
             <button type="button" class="btn btn-outline-success d-lg-none"
@@ -308,5 +310,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 @stack('scripts')
+<script src="{{ asset('js/apotek-responsive.js') }}" defer></script>
 </body>
 </html>

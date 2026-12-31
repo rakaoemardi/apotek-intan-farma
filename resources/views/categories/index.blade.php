@@ -28,7 +28,7 @@
     <div class="card border-0 shadow-sm">
         <div class="card-body">
 
-            <div class="table-responsive">
+            <div class="table-responsive record-view">
                 <table class="table table-hover align-middle">
 
                     <thead class="table-success">
@@ -64,7 +64,7 @@
                                     <div class="d-flex gap-1">
 
                                         <a href="{{ route('categories.edit', $category->id) }}"
-                                           class="btn btn-warning btn-sm">
+                                           class="btn btn-warning btn-sm" aria-label="Edit">
                                             <i class="bi bi-pencil"></i>
                                         </a>
 
@@ -74,7 +74,7 @@
                                             @csrf
                                             @method('DELETE')
 
-                                            <button class="btn btn-danger btn-sm">
+                                            <button class="btn btn-danger btn-sm" aria-label="Hapus">
                                                 <i class="bi bi-trash"></i>
                                             </button>
                                         </form>

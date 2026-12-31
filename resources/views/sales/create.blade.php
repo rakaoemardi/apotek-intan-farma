@@ -7,6 +7,7 @@
     .cart-quantity-control .btn { min-width: 40px; }
     #saleCart { scroll-margin-top: 80px; }
     @media (max-width: 991.98px) {
+        #searchMedicine { scroll-margin-top: 80px; }
         .sale-product-toolbar {
             position: sticky;
             top: 64px;
@@ -96,9 +97,11 @@
                         <div class="sale-product-toolbar">
                             <input type="search"
                                    id="searchMedicine"
+                                   autocomplete="off"
                                    class="form-control mb-2"
                                    aria-label="Cari obat"
                                    placeholder="Cari nama atau kode obat...">
+                            <p class="sale-search-result" id="medicineSearchResult" role="status" aria-live="polite"></p>
                             <a href="#saleCart" class="btn btn-outline-success w-100 d-lg-none">
                                 <i class="bi bi-cart" aria-hidden="true"></i>
                                 Lihat Keranjang (<span id="mobileCartCount" aria-live="polite">0</span>)
@@ -154,13 +157,14 @@
                 </div>
             </div>
 
-            <div class="col-lg-4" id="saleCart">
+            <div class="col-lg-4" id="saleCart" tabindex="-1">
                 <div class="card border-0 shadow-sm">
                     <div class="card-body">
 
                         <h5 class="mb-3">
                             <i class="bi bi-cart"></i> Keranjang
                         </h5>
+                        <a href="#searchMedicine" class="btn btn-outline-secondary d-lg-none w-100 mb-3"><i class="bi bi-arrow-up" aria-hidden="true"></i> Kembali ke pilihan obat</a>
 
                         <div id="cartItems"></div>
 
@@ -372,14 +376,17 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('searchMedicine')
         .addEventListener('input', function () {
 
-            const keyword = this.value.toLowerCase();
+            const keyword = this.value.trim().toLowerCase();
+            let matches = 0;
 
             document.querySelectorAll('.medicine-row')
                 .forEach(function (row) {
-                    row.hidden = !row.textContent
-                        .toLowerCase()
-                        .includes(keyword);
+                    row.hidden = !row.textContent.toLowerCase().includes(keyword);
+                    if (!row.hidden) matches++;
                 });
+            document.getElementById('medicineSearchResult').textContent = keyword
+                ? (matches ? matches + ' obat ditemukan.' : 'Tidak ada obat yang cocok.')
+                : '';
         });
 
     document.getElementById('saleForm')

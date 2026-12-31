@@ -41,7 +41,7 @@
         <div class="card-body">
             <h5>Rincian Transaksi</h5>
             <p class="text-muted mb-2">Menampilkan {{ $sales->firstItem() ?? 0 }}–{{ $sales->lastItem() ?? 0 }} dari {{ $totalTransaksi }} transaksi.</p>
-            <div class="table-responsive">
+            <div class="table-responsive record-view">
                 @include('reports.partials.sales-table')
             </div>
             {{ $sales->links('pagination::bootstrap-5') }}

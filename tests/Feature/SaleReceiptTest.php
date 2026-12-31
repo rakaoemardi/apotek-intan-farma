@@ -183,7 +183,7 @@ class SaleReceiptTest extends TestCase
     public function test_success_notification_is_displayed_once(): void
     {
         $sale = $this->transaction();
-        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->actingAs(User::factory()->create(['role' => 'admin', 'is_active' => true]));
         $message = 'Penjualan berhasil disimpan.';
 
         foreach ([

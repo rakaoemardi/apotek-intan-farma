@@ -125,13 +125,12 @@
 <div class="welcome-card">
     <div class="row align-items-center">
         <div class="col-md-8">
-            <p class="mb-2">SISTEM INFORMASI MANAJEMEN APOTEK</p>
+            <p class="mb-2 fw-semibold">Apotek Intan Farma</p>
 
             <h3>Selamat Datang, {{ auth()->user()->name }}!</h3>
 
             <p class="mb-0">
-                Selamat bekerja di Apotek Intan Farma.
-                Semoga hari Anda menyenangkan.
+                Pantau stok obat dan transaksi dari dashboard.
             </p>
         </div>
 
@@ -179,7 +178,7 @@
         </div>
     </div>
 
-    <div class="col-12 col-sm-6 col-xl-4">
+    <div class="col-12 col-sm-12 col-xl-4">
         <div class="stat-card">
             <div class="d-flex justify-content-between align-items-center">
                 <div>

@@ -75,7 +75,7 @@
                 Menampilkan {{ $movements->firstItem() ?? 0 }}–{{ $movements->lastItem() ?? 0 }}
                 dari {{ $movements->total() }} pergerakan stok (20 per halaman)
             </div>
-            <div class="table-responsive">
+            <div class="table-responsive record-view">
     <table class="table table-bordered table-striped align-middle">
         <thead>
             <tr>

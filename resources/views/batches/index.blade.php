@@ -18,9 +18,9 @@
         </div>
     </div>
 
-    <div class="row mb-4">
+    <div class="row g-3 mb-4 stock-summary">
 
-        <div class="col-md-3">
+        <div class="col-6 col-lg-3">
             <div class="card bg-primary text-white">
                 <div class="card-body">
                     <h6>Total Stok</h6>
@@ -29,7 +29,7 @@
             </div>
         </div>
 
-        <div class="col-md-3">
+        <div class="col-6 col-lg-3">
             <div class="card bg-warning">
                 <div class="card-body">
                     <h6>Stok Menipis</h6>
@@ -38,7 +38,7 @@
             </div>
         </div>
 
-        <div class="col-md-3">
+        <div class="col-6 col-lg-3">
             <div class="card bg-danger text-white">
                 <div class="card-body">
                     <h6>Hampir Kedaluwarsa</h6>
@@ -47,7 +47,7 @@
             </div>
         </div>
 
-        <div class="col-md-3">
+        <div class="col-6 col-lg-3">
             <div class="card bg-dark text-white">
                 <div class="card-body">
                     <h6>Sudah Kedaluwarsa</h6>
@@ -104,7 +104,8 @@
             </form>
         </div>
 
-        <div class="card-body table-responsive">
+        <div class="card-body">
+            <div class="table-responsive record-view">
 
             <table class="table table-bordered table-striped">
                 <thead>
@@ -177,6 +178,7 @@
                     @endforelse
                 </tbody>
             </table>
+            </div>
 
             {{ $batches->links() }}
 
