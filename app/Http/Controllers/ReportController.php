@@ -6,6 +6,7 @@ use App\Models\Sale;
 use App\Models\SaleDetail;
 use App\Models\MedicineBatch;
 use App\Models\User;
+use App\Support\SalesReportExcel;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -25,6 +26,7 @@ class ReportController extends Controller
         $filters = $request->validate([
             'period' => ['nullable', 'in:daily,weekly,monthly,yearly,custom,all'],
             'user_id' => ['nullable', 'integer', 'min:1'],
+            'export' => ['nullable', 'in:xlsx'],
         ]);
 
         $userId = isset($filters['user_id']) ? (int) $filters['user_id'] : null;
@@ -80,81 +82,136 @@ class ReportController extends Controller
             'user_id' => $userId ?? '',
         ];
         $printing = $request->boolean('cetak');
+        $exporting = ($filters['export'] ?? null) === 'xlsx';
+        abort_if($printing && $exporting, 422, 'Pilih cetak laporan atau export Excel.');
 
-        // All report queries read a consistent snapshot of the SQLite database.
-        $data = \Illuminate\Support\Facades\DB::transaction(function () use (
-            $startDate, $endDate, $printing, $userId
-        ) {
-            // Include current cashiers/admins plus historical sales operators,
-            // even if the account was deactivated, deleted, or its role changed.
-            $cashiers = User::withTrashed()
-                ->where(function (Builder $users) {
-                    $users->whereIn('role', ['kasir', 'admin'])
-                        ->orWhereHas('sales', fn (Builder $sales) =>
-                            $sales->whereIn('status', ['selesai', 'completed']));
-                })
-                ->orderBy('name')->orderBy('id')
-                ->get(['id', 'name', 'role', 'is_active', 'deleted_at'])
-                ->map(fn (User $user) => [
-                    'id' => (int) $user->id,
-                    'name' => $user->name,
-                    'label' => $user->name.' — '.match ($user->role) {
-                        'kasir' => 'Kasir', 'admin' => 'Admin', default => 'Petugas lama',
-                    }.($user->trashed() ? ' (dihapus)' : (!$user->is_active ? ' (nonaktif)' : '')),
-                ]);
-            $selectedCashier = $userId === null ? null : $cashiers->firstWhere('id', $userId);
-            if ($userId !== null && $selectedCashier === null) {
-                throw ValidationException::withMessages(['user_id' => 'Petugas penjualan tidak ditemukan.']);
-            }
-            $cashierLabel = $selectedCashier['label'] ?? 'Semua petugas';
+        $excelPath = null;
+        try {
+            // All report queries read a consistent snapshot of the SQLite database.
+            $data = \Illuminate\Support\Facades\DB::transaction(function () use (
+                $startDate, $endDate, $printing, $userId, $exporting, $period, $periodLabels, &$excelPath
+            ) {
+                // Include current cashiers/admins plus historical sales operators,
+                // even if the account was deactivated, deleted, or its role changed.
+                $cashiers = User::withTrashed()
+                    ->where(function (Builder $users) {
+                        $users->whereIn('role', ['kasir', 'admin'])
+                            ->orWhereHas('sales', fn (Builder $sales) =>
+                                $sales->whereIn('status', ['selesai', 'completed']));
+                    })
+                    ->orderBy('name')->orderBy('id')
+                    ->get(['id', 'name', 'role', 'is_active', 'deleted_at'])
+                    ->map(fn (User $user) => [
+                        'id' => (int) $user->id,
+                        'name' => $user->name,
+                        'label' => $user->name.' — '.match ($user->role) {
+                            'kasir' => 'Kasir', 'admin' => 'Admin', default => 'Petugas lama',
+                        }.($user->trashed() ? ' (dihapus)' : (!$user->is_active ? ' (nonaktif)' : '')),
+                    ]);
+                $selectedCashier = $userId === null ? null : $cashiers->firstWhere('id', $userId);
+                if ($userId !== null && $selectedCashier === null) {
+                    throw ValidationException::withMessages(['user_id' => 'Petugas penjualan tidak ditemukan.']);
+                }
+                $cashierLabel = $selectedCashier['label'] ?? 'Semua petugas';
 
-            // Eloquent's SoftDeletes scope excludes deleted invoices.
-            $query = Sale::query()->whereIn('status', ['selesai', 'completed']);
-            if ($userId !== null) {
-                $query->where('sales.user_id', $userId);
-            }
-            if ($startDate) {
-                $query->whereDate('sold_at', '>=', $startDate);
-            }
-            if ($endDate) {
-                $query->whereDate('sold_at', '<=', $endDate);
-            }
+                // Eloquent's SoftDeletes scope excludes deleted invoices.
+                $query = Sale::query()->whereIn('status', ['selesai', 'completed']);
+                if ($userId !== null) {
+                    $query->where('sales.user_id', $userId);
+                }
+                if ($startDate) {
+                    $query->whereDate('sold_at', '>=', $startDate);
+                }
+                if ($endDate) {
+                    $query->whereDate('sold_at', '<=', $endDate);
+                }
 
-            $totalTransaksi = (clone $query)->count();
-            $totalPenjualan = round((float) (clone $query)->sum('total'), 2);
-            $details = SaleDetail::query()
-                ->whereIn('sale_id', (clone $query)->select('sales.id'))
-                ->selectRaw('COALESCE(SUM(quantity), 0) AS item_count')
-                ->selectRaw('COALESCE(SUM(quantity * cost_price), 0) AS cost_total')
-                ->first();
-            $totalItem = (int) $details->item_count;
-            $totalModal = round((float) $details->cost_total, 2);
-            $labaKotor = round($totalPenjualan - $totalModal, 2);
-            $missingDetails = (clone $query)->whereDoesntHave('details')->count();
+                $totalTransaksi = (clone $query)->count();
+                if ($exporting) {
+                    abort_if($totalTransaksi > SalesReportExcel::MAX_TRANSACTIONS, 422,
+                        'Maksimal 50.000 transaksi per file Excel. Persempit periode atau pilih petugas.');
+                }
+                $totalPenjualan = round((float) (clone $query)->sum('total'), 2);
+                $details = SaleDetail::query()
+                    ->whereIn('sale_id', (clone $query)->select('sales.id'))
+                    ->selectRaw('COALESCE(SUM(quantity), 0) AS item_count')
+                    ->selectRaw('COALESCE(SUM(quantity * cost_price), 0) AS cost_total')
+                    ->first();
+                $totalItem = (int) $details->item_count;
+                $totalModal = round((float) $details->cost_total, 2);
+                $labaKotor = round($totalPenjualan - $totalModal, 2);
+                $missingDetails = (clone $query)->whereDoesntHave('details')->count();
 
-            // Analytics uses every matching invoice. Do not fetch transaction rows
-            // on screen; retain the original, complete transaction table for print.
-            $chart = null;
-            $topMedicines = [];
-            $sales = null;
-            if ($printing) {
-                abort_if($totalTransaksi > 1000, 422,
-                    'Maksimal 1.000 transaksi per laporan cetak. Persempit periode tanggal.');
-                $sales = (clone $query)->with(['user', 'details:id,sale_id,quantity,cost_price'])
-                    ->orderByDesc('sold_at')->orderByDesc('id')->get();
-            } else {
-                $chart = $this->salesChart($query, $startDate, $endDate, $totalTransaksi);
-                $topMedicines = $this->topMedicines($query);
+                // Analytics uses every matching invoice. Do not fetch transaction rows
+                // on screen; retain the original, complete transaction table for print.
+                $chart = null;
+                $topMedicines = [];
+                $sales = null;
+                if ($printing) {
+                    abort_if($totalTransaksi > 1000, 422,
+                        'Maksimal 1.000 transaksi per laporan cetak. Persempit periode tanggal.');
+                    $sales = (clone $query)->with(['user', 'details:id,sale_id,quantity,cost_price'])
+                        ->orderByDesc('sold_at')->orderByDesc('id')->get();
+                } else {
+                    $chart = $this->salesChart($query, $startDate, $endDate, $totalTransaksi);
+                    $topMedicines = $this->topMedicines($query);
+                }
+
+                if ($exporting) {
+                    // Generate the entire workbook while the read snapshot is still
+                    // open; all sheets use the same filtered, non-deleted invoices.
+                    $summary = compact('startDate', 'endDate', 'cashierLabel', 'totalTransaksi', 'totalItem',
+                        'totalPenjualan', 'totalModal', 'labaKotor', 'missingDetails')
+                        + ['periodLabel' => $periodLabels[$period]];
+                    $excelPath = (new SalesReportExcel())->create(
+                        $summary, $this->salesExportRows($query), $chart, $topMedicines
+                    );
+                }
+
+                return compact('sales', 'totalTransaksi', 'totalItem',
+                    'totalPenjualan', 'totalModal', 'labaKotor', 'missingDetails', 'chart', 'topMedicines',
+                    'cashiers', 'cashierLabel');
+            });
+
+            if ($exporting) {
+                $filename = 'laporan-penjualan-'.($startDate ?? 'awal').'-'.($endDate ?? 'akhir')
+                    .($userId === null ? '' : '-petugas-'.$userId).'.xlsx';
+                return response()->download($excelPath, $filename, [
+                    'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    'Cache-Control' => 'private, no-store',
+                    'X-Content-Type-Options' => 'nosniff',
+                ])->deleteFileAfterSend(true);
             }
-
-            return compact('sales', 'totalTransaksi', 'totalItem',
-                'totalPenjualan', 'totalModal', 'labaKotor', 'missingDetails', 'chart', 'topMedicines',
-                'cashiers', 'cashierLabel');
-        });
+        } catch (\Throwable $exception) {
+            // Also remove the workbook if the read transaction or construction
+            // of the download response fails after a successful file write.
+            if ($excelPath !== null && is_file($excelPath)) {
+                @unlink($excelPath);
+            }
+            throw $exception;
+        }
 
         return view($printing ? 'reports.sales-print' : 'reports.sales',
             $data + compact('startDate', 'endDate', 'queryParams', 'printing',
                 'period', 'periodDate', 'periodLabels', 'userId'));
+    }
+
+    private function salesExportRows(Builder $query): iterable
+    {
+        // A single aggregate row per invoice, not a join to individual items.
+        // Query builder joins also retain historical names of soft-deleted users.
+        $details = SaleDetail::query()
+            ->whereIn('sale_id', (clone $query)->select('sales.id'))
+            ->selectRaw('sale_id, SUM(quantity) AS unit_count, SUM(quantity * cost_price) AS cost_total')
+            ->groupBy('sale_id');
+
+        return (clone $query)->toBase()
+            ->leftJoinSub($details->toBase(), 'export_details', 'export_details.sale_id', '=', 'sales.id')
+            ->leftJoin('users', 'users.id', '=', 'sales.user_id')
+            ->select('sales.invoice_number', 'sales.sold_at', 'sales.total', 'sales.user_id', 'users.name as cashier_name')
+            ->selectRaw('COALESCE(export_details.unit_count, 0) AS unit_count, COALESCE(export_details.cost_total, 0) AS cost_total')
+            ->orderByDesc('sales.sold_at')->orderByDesc('sales.id')
+            ->cursor();
     }
 
     private function salesChart(Builder $query, ?string $start, ?string $end, int $count): array

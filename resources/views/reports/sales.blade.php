@@ -45,6 +45,10 @@
                 <div class="col-12 d-flex gap-2 flex-wrap">
                     <button type="submit" class="btn btn-success"><i class="bi bi-funnel" aria-hidden="true"></i> Tampilkan</button>
                     <a href="{{ route('reports.sales') }}" class="btn btn-outline-secondary">Reset</a>
+                    @if($totalTransaksi <= \App\Support\SalesReportExcel::MAX_TRANSACTIONS)
+                        <a href="{{ route('reports.sales', $queryParams + ['export' => 'xlsx']) }}"
+                           class="btn btn-outline-success"><i class="bi bi-file-earmark-excel" aria-hidden="true"></i> Export Excel</a>
+                    @endif
                     @if($totalTransaksi <= 1000)
                         <a href="{{ route('reports.sales', $queryParams + ['cetak' => 1]) }}"
                            class="btn btn-outline-primary"><i class="bi bi-printer" aria-hidden="true"></i> Cetak Laporan</a>
@@ -56,6 +60,9 @@
                 <strong>{{ $periodLabels[$period] }}</strong> · {{ $startDate ?? 'Awal data' }} – {{ $endDate ?? 'Akhir data' }}
                 <span class="text-muted d-block d-md-inline ms-md-3">Petugas:</span> <strong>{{ $cashierLabel }}</strong>
             </div>
+            @if($totalTransaksi > \App\Support\SalesReportExcel::MAX_TRANSACTIONS)
+                <small class="text-muted d-block mt-2">Persempit periode atau pilih petugas untuk export maksimal 50.000 transaksi per file Excel.</small>
+            @endif
             @if($totalTransaksi > 1000)
                 <small class="text-muted d-block mt-2">Persempit periode atau pilih petugas untuk mencetak maksimal 1.000 transaksi.</small>
             @endif
