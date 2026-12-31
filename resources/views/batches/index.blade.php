@@ -97,6 +97,18 @@
     <div class="card shadow-sm">
         <div class="card-header">
             <strong>Daftar Seluruh Stok Obat</strong>
+            <form action="{{ route('batches.index') }}" method="GET"
+                  class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                <label for="sort" class="form-label mb-0">Urutkan berdasarkan:</label>
+                <select id="sort" name="sort" class="form-select form-select-sm w-auto">
+                    <option value="expiry" @selected($sort === 'expiry')>Kedaluwarsa terdekat</option>
+                    <option value="received_desc" @selected($sort === 'received_desc')>Tanggal masuk terbaru</option>
+                    <option value="received_asc" @selected($sort === 'received_asc')>Tanggal masuk terlama</option>
+                    <option value="name_asc" @selected($sort === 'name_asc')>Nama obat A–Z</option>
+                    <option value="name_desc" @selected($sort === 'name_desc')>Nama obat Z–A</option>
+                </select>
+                <button class="btn btn-sm btn-primary" type="submit">Terapkan</button>
+            </form>
         </div>
 
         <div class="card-body table-responsive">

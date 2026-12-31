@@ -6,10 +6,9 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\MedicineController;
 use App\Http\Controllers\MedicineBatchController;
-use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\SaleController;
+use App\Http\Controllers\SaleAdminController;
 use App\Http\Controllers\StockMovementController;
-use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\UserController;
 
@@ -48,6 +47,21 @@ Route::middleware('auth')->group(function () {
 
     Route::middleware('role:admin')->group(function () {
 
+        // Koreksi penjualan hanya untuk admin.
+        Route::get('/sales/{sale}/edit', [SaleAdminController::class, 'edit'])
+            ->name('sales.edit');
+        Route::put('/sales/{sale}', [SaleAdminController::class, 'update'])
+            ->name('sales.update');
+        Route::delete('/sales/{sale}', [SaleAdminController::class, 'destroy'])
+            ->name('sales.destroy');
+
+        // Koreksi per baris detail penjualan (khusus admin).
+        Route::put('/sales/{sale}/items/{detail}', [SaleAdminController::class, 'updateItem'])
+            ->whereNumber('detail')->name('sales.items.update');
+        Route::delete('/sales/{sale}/items/{detail}', [SaleAdminController::class, 'destroyItem'])
+            ->whereNumber('detail')->name('sales.items.destroy');
+
+
         // Kategori
         Route::resource('categories', CategoryController::class)
             ->except(['show']);
@@ -76,9 +90,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/stock-movements', [StockMovementController::class, 'index'])
             ->name('stock-movements.index');
 
-        // Pembayaran
-        Route::get('/payments', [PaymentController::class, 'index'])
-            ->name('payments.index');
+
 
         // Laporan
         Route::get('/reports/sales', [ReportController::class, 'sales'])
@@ -89,7 +101,7 @@ Route::middleware('auth')->group(function () {
 
         // Pengguna
         Route::resource('users', UserController::class)
-            ->only(['index', 'store', 'update']);
+            ->only(['index', 'store', 'update', 'destroy']);
     });
 
     /*
@@ -100,16 +112,19 @@ Route::middleware('auth')->group(function () {
 
     Route::middleware('role:admin,kasir')->group(function () {
 
-        // Pelanggan
-        Route::resource('customers', CustomerController::class)
-            ->except(['show', 'create', 'edit']);
-
+        Route::post('/sales', [SaleController::class, 'store'])
+            ->name('sales.store');
         // Transaksi
+        
         Route::get('/sales', [SaleController::class, 'index'])
             ->name('sales.index');
 
         Route::get('/sales/create', [SaleController::class, 'create'])
             ->name('sales.create');
+
+        Route::get('/sales/{sale}/nota/{paper?}', [SaleController::class, 'receipt'])
+            ->whereIn('paper', ['58', '80'])
+            ->name('sales.receipt');
 
         Route::get('/sales/{sale}', [SaleController::class, 'show'])
             ->name('sales.show');

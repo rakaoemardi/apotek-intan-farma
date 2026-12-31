@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Medicine;
 use App\Models\MedicineBatch;
+use App\Models\StockMovement;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -12,9 +13,38 @@ class MedicineBatchController extends Controller
     // Daftar seluruh stok obat
     public function index()
     {
-        $batches = MedicineBatch::with('medicine')
-            ->orderBy('expiry_date')
-            ->paginate(15);
+        $sort = request()->query('sort', 'expiry');
+
+        if (!in_array($sort, [
+            'expiry', 'received_desc', 'received_asc', 'name_asc', 'name_desc',
+        ], true)) {
+            $sort = 'expiry';
+        }
+
+        $query = MedicineBatch::with('medicine')
+            ->select('medicine_batches.*')
+            ->where('medicine_batches.remaining_quantity', '>', 0);
+
+        switch ($sort) {
+            case 'received_desc':
+            case 'received_asc':
+                $query->orderByRaw('CASE WHEN medicine_batches.received_date IS NULL THEN 1 ELSE 0 END')
+                    ->orderBy('medicine_batches.received_date', $sort === 'received_desc' ? 'desc' : 'asc');
+                break;
+
+            case 'name_asc':
+            case 'name_desc':
+                $query->leftJoin('medicines', 'medicines.id', '=', 'medicine_batches.medicine_id')
+                    ->orderByRaw('LOWER(medicines.name) ' . ($sort === 'name_asc' ? 'ASC' : 'DESC'));
+                break;
+
+            default:
+                $query->orderBy('medicine_batches.expiry_date');
+        }
+
+        $batches = $query->orderBy('medicine_batches.id')
+            ->paginate(15)
+            ->appends(['sort' => $sort]);
 
         $totalStok = MedicineBatch::sum('remaining_quantity');
 
@@ -39,6 +69,7 @@ class MedicineBatchController extends Controller
             ->get();
 
         return view('batches.index', compact(
+            'sort',
             'batches',
             'totalStok',
             'stokMenipis',
@@ -60,30 +91,77 @@ class MedicineBatchController extends Controller
     // Simpan stok masuk
     public function store(Request $request)
     {
-        $request->validate([
-            'medicine_id' => 'required|exists:medicines,id',
-            'batch_number' => 'required|string|max:100',
-            'received_date' => 'required|date',
-            'expiry_date' => 'required|date|after:received_date',
+        $data = $request->validate([
+            'medicine_id' => 'required|exists:medicines,id,is_active,1',
+            'received_date' => 'required|date|before_or_equal:today',
+            'expiry_date' => 'required|date|after:received_date|after_or_equal:today',
             'initial_quantity' => 'required|integer|min:1',
             'purchase_price' => 'required|numeric|min:0',
             'selling_price' => 'required|numeric|min:0',
         ]);
 
-        MedicineBatch::create([
-            'medicine_id' => $request->medicine_id,
-            'batch_number' => $request->batch_number,
-            'received_date' => $request->received_date,
-            'expiry_date' => $request->expiry_date,
-            'initial_quantity' => $request->initial_quantity,
-            'remaining_quantity' => $request->initial_quantity,
-            'purchase_price' => $request->purchase_price,
-            'selling_price' => $request->selling_price,
-        ]);
+        $batch = DB::transaction(function () use ($data) {
+
+            // Ambil write lock SQLite sebelum menghitung nomor batch
+            $locked = Medicine::whereKey($data['medicine_id'])
+                ->where('is_active', true)
+                ->toBase()
+                ->update(['id' => DB::raw('id')]);
+
+            if ($locked !== 1) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'medicine_id' => 'Obat tidak tersedia.',
+                ]);
+            }
+
+            // Nomor batch terakhir berdasarkan ID obat
+            $lastBatchNumber = MedicineBatch::where(
+                'medicine_id',
+                $data['medicine_id']
+            )->max(DB::raw('CAST(batch_number AS INTEGER)'));
+
+            // Nomor batch otomatis
+            $batchNumber = (string) ((int) $lastBatchNumber + 1);
+
+            $batch = MedicineBatch::create([
+                'medicine_id' => $data['medicine_id'],
+                'batch_number' => $batchNumber,
+                'received_date' => $data['received_date'],
+                'expiry_date' => $data['expiry_date'],
+                'initial_quantity' => $data['initial_quantity'],
+                'remaining_quantity' => $data['initial_quantity'],
+                'purchase_price' => $data['purchase_price'],
+                'selling_price' => $data['selling_price'],
+            ]);
+
+            // Perbarui harga master obat
+            Medicine::whereKey($batch->medicine_id)->update([
+                'purchase_price' => $data['purchase_price'],
+                'selling_price' => $data['selling_price'],
+            ]);
+
+            StockMovement::create([
+                'medicine_id' => $batch->medicine_id,
+                'medicine_batch_id' => $batch->id,
+                'user_id' => auth()->id(),
+                'movement_type' => 'in',
+                'quantity' => $batch->initial_quantity,
+                'reference_type' => 'initial',
+                'reference_id' => $batch->id,
+                'notes' => 'Penerimaan stok batch ' . $batchNumber,
+                'moved_at' => now(),
+            ]);
+
+            return $batch;
+
+        }, 5);
 
         return redirect()
             ->route('batches.index')
-            ->with('success', 'Stok obat berhasil ditambahkan.');
+            ->with(
+                'success',
+                'Stok masuk berhasil. Nomor batch: ' . $batch->batch_number
+            );
     }
 
     // Form pengeluaran stok
@@ -99,19 +177,22 @@ class MedicineBatchController extends Controller
     // Pengeluaran stok otomatis berdasarkan FEFO
     public function issue(Request $request)
     {
-        $request->validate([
-            'medicine_id' => 'required|exists:medicines,id',
+        $data = $request->validate([
+            'medicine_id' => 'required|exists:medicines,id,is_active,1',
             'quantity' => 'required|integer|min:1',
         ]);
 
-        DB::transaction(function () use ($request) {
+        DB::transaction(function () use ($data) {
+
+            $today = now()->toDateString();
 
             $batches = MedicineBatch::where(
                 'medicine_id',
-                $request->medicine_id
+                $data['medicine_id']
             )
                 ->where('remaining_quantity', '>', 0)
-                ->whereDate('expiry_date', '>=', now()->toDateString())
+                ->whereDate('received_date', '<=', $today)
+                ->whereDate('expiry_date', '>=', $today)
                 ->orderBy('expiry_date')
                 ->orderBy('id')
                 ->lockForUpdate()
@@ -119,13 +200,13 @@ class MedicineBatchController extends Controller
 
             $totalStok = $batches->sum('remaining_quantity');
 
-            if ($totalStok < $request->quantity) {
+            if ($totalStok < $data['quantity']) {
                 throw \Illuminate\Validation\ValidationException::withMessages([
                     'quantity' => 'Stok tersedia tidak mencukupi. Stok saat ini: ' . $totalStok,
                 ]);
             }
 
-            $sisaPengeluaran = $request->quantity;
+            $sisaPengeluaran = (int) $data['quantity'];
 
             foreach ($batches as $batch) {
 
@@ -134,21 +215,47 @@ class MedicineBatchController extends Controller
                 }
 
                 $jumlahDiambil = min(
-                    $batch->remaining_quantity,
+                    (int) $batch->remaining_quantity,
                     $sisaPengeluaran
                 );
 
-                $batch->decrement(
-                    'remaining_quantity',
-                    $jumlahDiambil
-                );
+                $updated = MedicineBatch::whereKey($batch->id)
+                    ->where('remaining_quantity', '>=', $jumlahDiambil)
+                    ->decrement(
+                        'remaining_quantity',
+                        $jumlahDiambil
+                    );
+
+                if ($updated !== 1) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'quantity' => 'Stok telah berubah. Silakan ulangi transaksi.',
+                    ]);
+                }
+
+                StockMovement::create([
+                    'medicine_id' => $batch->medicine_id,
+                    'medicine_batch_id' => $batch->id,
+                    'user_id' => auth()->id(),
+                    'movement_type' => 'out',
+                    'quantity' => $jumlahDiambil,
+                    'reference_type' => 'issue',
+                    'reference_id' => $batch->id,
+                    'notes' => 'Pengeluaran stok manual menggunakan FEFO',
+                    'moved_at' => now(),
+                ]);
 
                 $sisaPengeluaran -= $jumlahDiambil;
+            }
+
+            if ($sisaPengeluaran > 0) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'quantity' => 'Pengeluaran stok tidak dapat diselesaikan.',
+                ]);
             }
         });
 
         return redirect()
             ->route('batches.index')
-            ->with('success', 'Pengeluaran stok berhasil menggunakan metode FEFO.');
+            ->with('success', 'Pengeluaran stok FEFO berhasil dan tercatat.');
     }
 }

@@ -159,18 +159,14 @@
             </a>
         @endif
 
-        <a href="{{ route('customers.index') }}">
-            <i class="bi bi-people"></i> Pelanggan
-        </a>
+
 
         <a href="{{ route('sales.index') }}">
             <i class="bi bi-cart"></i> Transaksi Penjualan
         </a>
 
         @if(auth()->user()->role === 'admin')
-            <a href="{{ route('payments.index') }}">
-                <i class="bi bi-wallet2"></i> Pembayaran
-            </a>
+
 
             <a href="{{ route('reports.sales') }}">
                 <i class="bi bi-bar-chart"></i> Laporan Penjualan

@@ -130,7 +130,7 @@
 
 <div class="row g-3 mb-4">
 
-    <div class="col-12 col-sm-6 col-xl-3">
+    <div class="col-12 col-sm-6 col-xl-4">
         <div class="stat-card">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
@@ -146,23 +146,9 @@
         </div>
     </div>
 
-    <div class="col-12 col-sm-6 col-xl-3">
-        <div class="stat-card">
-            <div class="d-flex justify-content-between align-items-center">
-                <div>
-                    <p class="stat-label">Total Pelanggan</p>
-                    <h3 class="stat-number">{{ number_format($totalPelanggan) }}</h3>
-                </div>
 
-                <div class="stat-icon icon-blue">
-                    <i class="bi bi-people"></i>
-                </div>
-            </div>
-            <small class="text-muted">Pelanggan terdaftar</small>
-        </div>
-    </div>
 
-    <div class="col-12 col-sm-6 col-xl-3">
+    <div class="col-12 col-sm-6 col-xl-4">
         <div class="stat-card">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
@@ -178,7 +164,7 @@
         </div>
     </div>
 
-    <div class="col-12 col-sm-6 col-xl-3">
+    <div class="col-12 col-sm-6 col-xl-4">
         <div class="stat-card">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
@@ -241,13 +227,7 @@
 
     @endif
 
-    <div class="col-6 col-md-4 col-xl-3">
-        <a href="{{ route('customers.index') }}" class="menu-card">
-            <i class="bi bi-people"></i>
-            <h6>Pelanggan</h6>
-            <small class="text-muted">Data pelanggan</small>
-        </a>
-    </div>
+
 
     <div class="col-6 col-md-4 col-xl-3">
         <a href="{{ route('sales.create') }}" class="menu-card">

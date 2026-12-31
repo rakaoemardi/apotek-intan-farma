@@ -28,13 +28,18 @@
                 <div class="mb-3">
                     <label class="form-label">Pilih Obat</label>
 
-                    <select name="medicine_id" class="form-select" required>
+                    <select name="medicine_id"
+                            id="medicine_id"
+                            class="form-select"
+                            required>
+
                         <option value="">-- Pilih Obat --</option>
 
-                        @foreach($medicines as $medicine)
+                        @foreach ($medicines as $medicine)
                             <option value="{{ $medicine->id }}"
-                                {{ old('medicine_id') == $medicine->id ? 'selected' : '' }}>
-                                {{ $medicine->medicine_code }} -
+                                    data-purchase-price="{{ $medicine->purchase_price }}"
+                                    data-selling-price="{{ $medicine->selling_price }}"
+                                    @selected(old('medicine_id') == $medicine->id)>
                                 {{ $medicine->name }}
                             </option>
                         @endforeach
@@ -45,10 +50,12 @@
                 <div class="mb-3">
                     <label class="form-label">Nomor Batch</label>
                     <input type="text"
-                           name="batch_number"
                            class="form-control"
-                           value="{{ old('batch_number') }}"
-                           required>
+                           value="Otomatis"
+                           readonly>
+                    <small class="text-muted">
+                        Nomor batch dibuat otomatis berdasarkan obat yang dipilih.
+                    </small>
                 </div>
 
                 <div class="mb-3">
@@ -80,23 +87,34 @@
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label">Harga Beli</label>
+                    <label class="form-label">Harga Beli (Rp)</label>
+
                     <input type="number"
-                           name="purchase_price"
-                           class="form-control"
-                           min="0"
-                           value="{{ old('purchase_price', 0) }}"
-                           required>
+                        name="purchase_price"
+                        id="purchase_price"
+                        class="form-control"
+                        value="{{ old('purchase_price') }}"
+                        min="0"
+                        step="0.01"
+                        required>
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label">Harga Jual</label>
+                    <label class="form-label">Harga Jual (Rp)</label>
+
                     <input type="number"
-                           name="selling_price"
-                           class="form-control"
-                           min="0"
-                           value="{{ old('selling_price', 0) }}"
-                           required>
+                        name="selling_price"
+                        id="selling_price"
+                        class="form-control"
+                        value="{{ old('selling_price') }}"
+                        min="0"
+                        step="0.01"
+                        required>
+
+                    <small class="text-muted">
+                        Perubahan harga akan memperbarui master data obat
+                        setelah stok masuk berhasil disimpan.
+                    </small>
                 </div>
 
                 <button class="btn btn-primary">
@@ -113,5 +131,33 @@
     </div>
 
 </div>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    const medicine = document.getElementById('medicine_id');
+    const purchase = document.getElementById('purchase_price');
+    const selling = document.getElementById('selling_price');
+
+    function fillPrices(force = false) {
+
+        const selected = medicine.options[medicine.selectedIndex];
+
+        if (force || purchase.value === '') {
+            purchase.value = selected?.dataset.purchasePrice ?? '';
+        }
+
+        if (force || selling.value === '') {
+            selling.value = selected?.dataset.sellingPrice ?? '';
+        }
+    }
+
+    medicine.addEventListener('change', function () {
+        fillPrices(true);
+    });
+
+    fillPrices();
+
+});
+</script>
 
 @endsection

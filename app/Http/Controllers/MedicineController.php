@@ -78,7 +78,6 @@ public function store(Request $request)
     public function update(Request $request, Medicine $medicine)
     {
         $data = $request->validate([
-            'medicine_code' => 'required|unique:medicines,medicine_code,' . $medicine->id,
             'category_id' => 'nullable|exists:categories,id',
             'name' => 'required|string|max:255',
             'generic_name' => 'nullable|string|max:255',

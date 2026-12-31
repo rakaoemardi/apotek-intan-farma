@@ -18,10 +18,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        if (Schema::hasColumn('medicine_batches', 'remaining_quantity')) {
-            Schema::table('medicine_batches', function (Blueprint $table) {
-                $table->dropColumn('remaining_quantity');
-            });
-        }
+        // Kolom ini juga didefinisikan pada migration utama.
+        // Jangan hapus saat rollback migration ini.
     }
 };
