@@ -1,5 +1,53 @@
 @extends('layouts.app')
 
+@push('styles')
+<style>
+    .cart-quantity-control { display: flex; align-items: center; gap: 4px; }
+    .cart-quantity-control .form-control { min-width: 68px; width: 80px; text-align: center; }
+    .cart-quantity-control .btn { min-width: 40px; }
+    #saleCart { scroll-margin-top: 80px; }
+    @media (max-width: 991.98px) {
+        .sale-product-toolbar {
+            position: sticky;
+            top: 64px;
+            z-index: 5;
+            background: #fff;
+            padding: 8px 0;
+            border-bottom: 1px solid #edf0ef;
+        }
+        .main-content .sale-products > .sale-product-table { min-width: 0; width: 100%; }
+        .sale-product-table, .sale-product-table tbody { display: block; }
+        .sale-product-table thead {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
+        }
+        .sale-product-table .medicine-row {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            gap: 4px 12px;
+            padding: 12px 2px;
+            border-bottom: 1px solid #e5ebe8;
+        }
+        .sale-product-table .medicine-row[hidden] { display: none !important; }
+        .sale-product-table .medicine-row td { padding: 0; border: 0; background: transparent; }
+        .sale-product-table .medicine-row td:first-child { grid-column: 1 / -1; overflow-wrap: anywhere; }
+        .sale-product-table .medicine-row td:nth-child(2),
+        .sale-product-table .medicine-row td:nth-child(3) { grid-column: 1; font-size: .87rem; }
+        .sale-product-table .medicine-row td:last-child { grid-column: 2; grid-row: 2 / span 2; align-self: center; }
+        .sale-product-table .medicine-row td:last-child .btn { min-height: 44px; }
+        .cart-quantity-control .btn { min-width: 44px; }
+        .cart-quantity-control .form-control { width: 76px; }
+        .cart-line-controls { flex-wrap: wrap; }
+    }
+</style>
+@endpush
+
+@section('title', isset($sale) ? 'Edit Transaksi' : 'Transaksi Baru')
+
 @section('content')
 
 @php($isEditing = isset($sale))
@@ -43,15 +91,22 @@
                 <div class="card border-0 shadow-sm">
                     <div class="card-body">
 
-                        <h5 class="mb-3">Pilih Obat</h5>
+                        <h5 class="mb-2">Pilih Obat</h5>
 
-                        <input type="search"
-                               id="searchMedicine"
-                               class="form-control mb-3"
-                               placeholder="Cari nama atau kode obat...">
+                        <div class="sale-product-toolbar">
+                            <input type="search"
+                                   id="searchMedicine"
+                                   class="form-control mb-2"
+                                   aria-label="Cari obat"
+                                   placeholder="Cari nama atau kode obat...">
+                            <a href="#saleCart" class="btn btn-outline-success w-100 d-lg-none">
+                                <i class="bi bi-cart" aria-hidden="true"></i>
+                                Lihat Keranjang (<span id="mobileCartCount" aria-live="polite">0</span>)
+                            </a>
+                        </div>
 
-                        <div class="table-responsive">
-                            <table class="table align-middle">
+                        <div class="table-responsive sale-products">
+                            <table class="table align-middle sale-product-table">
                                 <thead class="table-light">
                                     <tr>
                                         <th>Produk</th>
@@ -71,8 +126,8 @@
                                                     {{ $medicine->medicine_code }}
                                                 </small>
                                             </td>
-                                            <td>{{ $medicine->unit }}</td>
-                                            <td>{{ $medicine->available_stock }}</td>
+                                            <td><span class="d-lg-none text-muted" aria-hidden="true">Satuan: </span>{{ $medicine->unit }}</td>
+                                            <td><span class="d-lg-none text-muted" aria-hidden="true">Tersedia: </span>{{ $medicine->available_stock }}</td>
                                             <td>
                                                 <button type="button"
                                                         class="btn btn-sm btn-success add-medicine"
@@ -99,7 +154,7 @@
                 </div>
             </div>
 
-            <div class="col-lg-4">
+            <div class="col-lg-4" id="saleCart">
                 <div class="card border-0 shadow-sm">
                     <div class="card-body">
 
@@ -186,7 +241,7 @@ document.addEventListener('DOMContentLoaded', function () {
             hidden.value = id;
 
             const group = document.createElement('div');
-            group.className = 'd-flex gap-2';
+            group.className = 'd-flex gap-2 cart-line-controls align-items-center';
 
             const qty = document.createElement('input');
             qty.type = 'number';
@@ -196,11 +251,41 @@ document.addEventListener('DOMContentLoaded', function () {
             qty.max = Math.min(item.stock, 100000);
             qty.step = 1;
             qty.required = true;
+            qty.inputMode = 'numeric';
+            qty.setAttribute('aria-label', 'Jumlah ' + item.name);
             qty.value = item.quantity;
+
+            const stepper = document.createElement('div');
+            stepper.className = 'cart-quantity-control';
+
+            function stepButton(label, symbol, delta) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'btn btn-outline-secondary';
+                button.setAttribute('aria-label', label + ' ' + item.name);
+                button.textContent = symbol;
+                button.addEventListener('click', function () {
+                    const current = Number(qty.value) || 1;
+                    item.quantity = Math.min(Number(qty.max), Math.max(1, Math.trunc(current + delta)));
+                    qty.value = item.quantity;
+                    updateStepButtons();
+                });
+                return button;
+            }
+            const minus = stepButton('Kurangi jumlah', '−', -1);
+            const plus = stepButton('Tambah jumlah', '+', 1);
+            function updateStepButtons() {
+                const current = Number(qty.value);
+                minus.disabled = current <= 1;
+                plus.disabled = current >= Number(qty.max);
+            }
 
             qty.addEventListener('input', function () {
                 item.quantity = this.value;
+                updateStepButtons();
             });
+            stepper.append(minus, qty, plus);
+            updateStepButtons();
 
             const remove = document.createElement('button');
             remove.type = 'button';
@@ -212,7 +297,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 renderCart();
             });
 
-            group.append(qty, remove);
+            group.append(stepper, remove);
             row.append(name, stock, hidden, group);
             cartItems.appendChild(row);
 
@@ -220,6 +305,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
 
         document.getElementById('totalItems').textContent = cart.size;
+        document.getElementById('mobileCartCount').textContent = cart.size;
         emptyCart.hidden = cart.size > 0;
         submitSale.disabled = cart.size === 0;
     }
@@ -240,6 +326,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             const product = products.get(id);
 
+            if (!product || product.stock < 1) return;
             if (cart.has(id)) {
                 const item = cart.get(id);
 

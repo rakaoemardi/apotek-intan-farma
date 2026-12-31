@@ -96,12 +96,27 @@
         font-weight: 700;
     }
 
+    @media (max-width: 575.98px) {
+        .welcome-card { padding: 18px; margin-bottom: 18px; }
+        .welcome-card .col-md-4 { display: none; }
+        .stat-card { padding: 14px 12px; }
+        .stat-card .stat-icon { width: 38px; height: 38px; font-size: 20px; flex-shrink: 0; }
+        .stat-card .stat-number { font-size: 22px; }
+        .stat-card .stat-label { font-size: 12px; margin-bottom: 5px; }
+        .menu-card { padding: 16px 13px; min-height: 108px; }
+        .menu-card i { font-size: 24px; margin-bottom: 8px; }
+        .menu-card h6 { font-size: .88rem; }
+        .menu-card small { font-size: .73rem; }
+        .menu-card:active { transform: scale(.98); }
+        }
+
     .info-card {
         background: white;
         padding: 22px;
         border-radius: 14px;
         box-shadow: 0 3px 15px rgba(0,0,0,.04);
     }
+    @media (max-width: 575.98px) { .info-card { padding: 16px; } }
 </style>
 @endpush
 
@@ -130,7 +145,7 @@
 
 <div class="row g-3 mb-4">
 
-    <div class="col-12 col-sm-6 col-xl-4">
+    <div class="col-6 col-sm-6 col-xl-4">
         <div class="stat-card">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
@@ -148,7 +163,7 @@
 
 
 
-    <div class="col-12 col-sm-6 col-xl-4">
+    <div class="col-6 col-sm-6 col-xl-4">
         <div class="stat-card">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
@@ -213,7 +228,7 @@
         <a href="{{ route('batches.index') }}" class="menu-card">
             <i class="bi bi-box-seam"></i>
             <h6>Stok & Kedaluwarsa</h6>
-            <small class="text-muted">Kelola stok dan batch</small>
+            <small class="text-muted">Pantau stok obat</small>
         </a>
     </div>
 
