@@ -15,12 +15,6 @@
         </a>
     </div>
 
-    @if(session('success'))
-        <div class="alert alert-success">
-            {{ session('success') }}
-        </div>
-    @endif
-
     {{-- Filter transaksi penjualan --}}
     <div class="card border-0 shadow-sm mb-3">
         <div class="card-body">

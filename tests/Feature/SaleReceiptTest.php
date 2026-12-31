@@ -180,4 +180,25 @@ class SaleReceiptTest extends TestCase
         $this->assertDatabaseCount('sale_details', 1);
         $this->assertDatabaseCount('stock_movements', 0);
     }
+    public function test_success_notification_is_displayed_once(): void
+    {
+        $sale = $this->transaction();
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $message = 'Penjualan berhasil disimpan.';
+
+        foreach ([
+            route('sales.show', $sale),
+            route('sales.index'),
+            route('batches.index'),
+            route('medicines.index'),
+            route('categories.index'),
+            route('users.index'),
+        ] as $url) {
+            $response = $this->withSession(['success' => $message])->get($url);
+            $response->assertOk()
+                ->assertSee($message)
+                ->assertSee('alert alert-success alert-dismissible fade show', false);
+            $this->assertSame(1, substr_count($response->getContent(), $message), $url);
+        }
+    }
 }
