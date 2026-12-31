@@ -84,6 +84,7 @@
                 <th>Obat</th>
                 <th>Tipe</th>
                 <th>Jumlah</th>
+                <th>Petugas</th>
                 <th>Keterangan</th>
             </tr>
         </thead>
@@ -103,10 +104,20 @@
                         @endif
                     </td>
                     <td>{{ $movement->quantity }}</td>
+                    <td>
+                        @if($movement->user)
+                            {{ $movement->user->name }}
+                            @if($movement->user->trashed())
+                                <small class="text-muted">(dihapus)</small>
+                            @endif
+                        @else
+                            <span class="text-muted">Tidak tercatat</span>
+                        @endif
+                    </td>
                     <td>{{ $movement->notes }}</td>
                 </tr>
             @empty
-                <tr><td colspan="6" class="text-center">Tidak ada pergerakan stok pada periode ini.</td></tr>
+                <tr><td colspan="7" class="text-center">Tidak ada pergerakan stok pada periode ini.</td></tr>
             @endforelse
         </tbody>
     </table>

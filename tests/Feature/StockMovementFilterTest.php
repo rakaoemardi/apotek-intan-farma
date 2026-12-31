@@ -107,4 +107,37 @@ class StockMovementFilterTest extends TestCase
             ->get(route('stock-movements.index', ['start_date' => 'invalid']))
             ->assertSessionHasErrors('start_date');
     }
+    public function test_stock_history_shows_the_actual_operator_and_handles_missing_users(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $cashier = User::factory()->create(['role' => 'kasir', 'name' => 'Kasir Riwayat Uji']);
+        $former = User::factory()->create(['role' => 'kasir', 'name' => 'Petugas Lama Uji']);
+        $medicine = Medicine::create(['medicine_code' => 'OPERATOR-TEST', 'name' => 'Obat Operator Uji']);
+
+        foreach ([
+            [$cashier->id, 'out', '2026-12-12 12:00:00', 'Catatan kasir'],
+            [$former->id, 'in', '2026-12-11 12:00:00', 'Catatan petugas lama'],
+            [null, 'in', '2026-12-10 12:00:00', 'Catatan tanpa petugas'],
+        ] as [$user, $type, $date, $notes]) {
+            StockMovement::create([
+                'medicine_id' => $medicine->id,
+                'user_id' => $user,
+                'movement_type' => $type,
+                'quantity' => 1,
+                'notes' => $notes,
+                'moved_at' => $date,
+            ]);
+        }
+        $former->delete();
+
+        $this->actingAs($admin)->get(route('stock-movements.index'))
+            ->assertOk()
+            ->assertSee('Petugas')
+            ->assertSeeInOrder([
+                'Kasir Riwayat Uji', 'Catatan kasir',
+                'Petugas Lama Uji', '(dihapus)', 'Catatan petugas lama',
+                'Tidak tercatat', 'Catatan tanpa petugas',
+            ]);
+        $this->assertDatabaseCount('stock_movements', 3);
+    }
 }
