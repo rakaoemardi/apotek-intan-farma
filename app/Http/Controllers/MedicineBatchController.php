@@ -156,6 +156,7 @@ class MedicineBatchController extends Controller
 
         }, 5);
 
+        $request->attributes->set('audit_target', 'stok:'.$batch->id.'; medicine:'.$batch->medicine_id);
         return redirect()
             ->route('batches.index')
             ->with(
@@ -254,6 +255,7 @@ class MedicineBatchController extends Controller
             }
         });
 
+        $request->attributes->set('audit_target', 'medicine:'.$data['medicine_id']);
         return redirect()
             ->route('batches.index')
             ->with('success', 'Pengeluaran stok FEFO berhasil dan tercatat.');

@@ -34,7 +34,7 @@
                         type="text"
                         name="search"
                         class="form-control"
-                        placeholder="Cari kode atau nama obat..."
+                        placeholder="Cari kode, barcode atau nama obat..."
                         value="{{ request('search') }}"
                     >
 
@@ -77,6 +77,9 @@
                                 <span class="badge bg-secondary">
                                     {{ $medicine->medicine_code }}
                                 </span>
+                                @if($barcodeReady && $medicine->barcode)
+                                    <small class="d-block mt-1 text-muted"><i class="bi bi-upc-scan" aria-hidden="true"></i> {{ $medicine->barcode }}</small>
+                                @endif
                             </td>
 
                             <td>

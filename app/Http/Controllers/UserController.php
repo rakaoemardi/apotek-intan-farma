@@ -33,10 +33,11 @@ class UserController extends Controller
         $data['password'] = Hash::make($data['password']);
         $data['is_active'] = true;
 
-        DB::transaction(function () use ($actorId, $data) {
+        $created = DB::transaction(function () use ($actorId, $data) {
             $this->lockActiveAdmin($actorId);
-            User::create($data);
+            return User::create($data);
         }, 3);
+        $request->attributes->set('audit_target', 'user:'.$created->id);
 
         return back()->with('success', 'Pengguna berhasil ditambahkan.');
     }

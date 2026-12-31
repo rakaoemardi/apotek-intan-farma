@@ -28,7 +28,8 @@ class CategoryController extends Controller
 
         $data['is_active'] = true;
 
-        Category::create($data);
+        $category = Category::create($data);
+        $request->attributes->set('audit_target', 'category:'.$category->id);
 
         return redirect()->route('categories.index')
             ->with('success', 'Kategori berhasil ditambahkan.');

@@ -8,6 +8,7 @@
         <h3>Manajemen Stok Obat</h3>
 
         <div>
+            <a href="{{ route('opnames.index') }}" class="btn btn-outline-success"><i class="bi bi-clipboard-check"></i> Stok Opname</a>
             <a href="{{ route('batches.create') }}" class="btn btn-primary">
                 + Stok Masuk
             </a>

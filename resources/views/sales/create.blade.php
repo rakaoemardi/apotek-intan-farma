@@ -94,6 +94,22 @@
 
                         <h5 class="mb-2">Pilih Obat</h5>
 
+                        <div class="border rounded p-3 mb-3">
+                            <label for="scanBarcode" class="form-label"><i class="bi bi-upc-scan" aria-hidden="true"></i> Scan barcode</label>
+                            <div class="input-group mb-2">
+                                <input type="text" id="scanBarcode" class="form-control" autocomplete="off"
+                                       maxlength="100" placeholder="Barcode atau kode obat">
+                                <button type="button" class="btn btn-success" id="addBarcode">Tambah</button>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="openBarcodeCamera">
+                                <i class="bi bi-camera" aria-hidden="true"></i> Gunakan kamera
+                            </button>
+                            <div id="barcodeCameraPanel" class="mt-2" hidden>
+                                <video id="barcodeVideo" autoplay muted playsinline class="w-100 rounded" style="max-height:240px;object-fit:contain;background:#111"></video>
+                                <button type="button" class="btn btn-outline-secondary btn-sm mt-2" id="closeBarcodeCamera">Tutup kamera</button>
+                            </div>
+                            <p class="small mt-2 mb-0 text-muted" id="barcodeStatus" role="status" aria-live="polite">Ketik kode, atau arahkan scanner USB/Bluetooth ke kolom lalu tekan Enter.</p>
+                        </div>
                         <div class="sale-product-toolbar">
                             <input type="search"
                                    id="searchMedicine"
@@ -127,6 +143,7 @@
                                                 <br>
                                                 <small class="text-muted">
                                                     {{ $medicine->medicine_code }}
+                                                    @if($medicine->barcode) · {{ $medicine->barcode }} @endif
                                                 </small>
                                             </td>
                                             <td><span class="d-lg-none text-muted" aria-hidden="true">Satuan: </span>{{ $medicine->unit }}</td>
@@ -136,6 +153,8 @@
                                                         class="btn btn-sm btn-success add-medicine"
                                                         data-id="{{ $medicine->id }}"
                                                         data-name="{{ $medicine->name }}"
+                                                        data-code="{{ $medicine->medicine_code }}"
+                                                        data-barcode="{{ $medicine->barcode ?? '' }}"
                                                         data-unit="{{ $medicine->unit }}"
                                                         data-stock="{{ $medicine->available_stock }}">
                                                     <i class="bi bi-plus-lg"></i> Tambah
@@ -323,36 +342,58 @@ document.addEventListener('DOMContentLoaded', function () {
         products.set(id, {
             name: button.dataset.name,
             unit: button.dataset.unit,
+            code: button.dataset.code,
+            barcode: button.dataset.barcode,
             stock: Number(button.dataset.stock)
         });
 
         button.addEventListener('click', function () {
-
-            const product = products.get(id);
-
-            if (!product || product.stock < 1) return;
-            if (cart.has(id)) {
-                const item = cart.get(id);
-
-                item.quantity = Math.min(
-                    (Number(item.quantity) || 0) + 1,
-                    item.stock,
-                    100000
-                );
-            } else {
-                if (cart.size >= 100) {
-                    alert('Maksimal 100 jenis produk.');
-                    return;
-                }
-
-                cart.set(id, {
-                    ...product,
-                    quantity: 1
-                });
-            }
-
-            renderCart();
+            const result = addToCart(id);
+            if (!result.ok) document.getElementById('barcodeStatus').textContent = result.message;
         });
+    });
+
+    function addToCart(id) {
+        const product = products.get(id);
+        if (!product || product.stock < 1) return {ok: false, message: 'Stok obat tidak tersedia.'};
+        if (cart.has(id)) {
+            const item = cart.get(id);
+            if ((Number(item.quantity) || 0) >= Math.min(item.stock, 100000)) {
+                return {ok: false, message: 'Jumlah maksimum stok sudah ada di keranjang.'};
+            }
+            item.quantity = Math.min((Number(item.quantity) || 0) + 1, item.stock, 100000);
+        } else {
+            if (cart.size >= 100) return {ok: false, message: 'Maksimal 100 jenis produk.'};
+            cart.set(id, {...product, quantity: 1});
+        }
+        renderCart();
+        return {ok: true, message: product.name + ' ditambahkan ke keranjang.'};
+    }
+
+    const scanInput = document.getElementById('scanBarcode');
+    const barcodeStatus = document.getElementById('barcodeStatus');
+    function scanBarcode(raw) {
+        const value = String(raw).trim();
+        if (!value) { barcodeStatus.textContent = 'Masukkan barcode atau kode obat.'; return false; }
+        const matches = [...products.entries()].filter(([, product]) => product.barcode === value || product.code === value);
+        if (matches.length !== 1) {
+            barcodeStatus.textContent = matches.length > 1
+                ? 'Kode cocok dengan beberapa obat. Pilih produk secara manual.'
+                : 'Barcode tidak ditemukan atau stok tidak tersedia.';
+            return false;
+        }
+        const result = addToCart(matches[0][0]);
+        barcodeStatus.textContent = result.message;
+        if (result.ok) scanInput.value = '';
+        return result.ok;
+    }
+    document.getElementById('addBarcode').addEventListener('click', () => scanBarcode(scanInput.value));
+    scanInput.addEventListener('keydown', event => {
+        if (event.key === 'Enter') { event.preventDefault(); scanBarcode(scanInput.value); }
+    });
+    document.getElementById('barcodeVideo').addEventListener('barcode-detected', event => scanBarcode(event.detail));
+    document.getElementById('searchMedicine').addEventListener('keydown', event => {
+        if (event.key === 'Enter') event.preventDefault();
     });
 
     const previousItems = @json(old('items', $initialItems ?? []));
@@ -409,3 +450,8 @@ document.addEventListener('DOMContentLoaded', function () {
 </script>
 
 @endsection
+
+
+@push('scripts')
+<script src="{{ asset('js/apotek-barcode.js') }}" defer></script>
+@endpush

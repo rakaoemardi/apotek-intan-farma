@@ -11,6 +11,8 @@ use App\Http\Controllers\SaleAdminController;
 use App\Http\Controllers\StockMovementController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\StockOpnameController;
+use App\Http\Controllers\ActivityLogController;
 
 /*
 |--------------------------------------------------------------------------
@@ -46,6 +48,11 @@ Route::middleware('auth')->group(function () {
     */
 
     Route::middleware('role:admin')->group(function () {
+
+        Route::get('/stock-opnames', [StockOpnameController::class, 'index'])->name('opnames.index');
+        Route::post('/stock-opnames/{batch}', [StockOpnameController::class, 'store'])->name('opnames.store');
+        Route::get('/activity-logs', [ActivityLogController::class, 'index'])->name('audit.index');
+
 
         // Koreksi penjualan hanya untuk admin.
         Route::get('/sales/{sale}/edit', [SaleAdminController::class, 'edit'])

@@ -11,6 +11,7 @@ class Medicine extends Model
 {
     protected $fillable = [
         'medicine_code',
+        'barcode',
         'category_id',
         'name',
         'generic_name',

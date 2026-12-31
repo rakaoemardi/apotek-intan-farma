@@ -9,6 +9,7 @@
             ['medicines.index', 'medicines.*', 'bi-capsule', 'Data Obat'],
             ['batches.index', 'batches.*', 'bi-box-seam', 'Stok & Kedaluwarsa'],
             ['stock-movements.index', 'stock-movements.*', 'bi-arrow-left-right', 'Riwayat Stok'],
+            ['opnames.index', 'opnames.*', 'bi-clipboard-check', 'Stok Opname'],
         ]);
     }
     $layoutNavItems[] = ['sales.index', 'sales.*', 'bi-cart', 'Transaksi Penjualan'];
@@ -17,6 +18,7 @@
             ['reports.sales', 'reports.sales*', 'bi-bar-chart', 'Laporan Penjualan'],
             ['reports.expiry', 'reports.expiry*', 'bi-calendar-x', 'Laporan Kedaluwarsa'],
             ['users.index', 'users.*', 'bi-person-gear', 'Pengguna'],
+            ['audit.index', 'audit.*', 'bi-clock-history', 'Audit Aktivitas'],
         ]);
     }
     $layoutPageTitle = 'Apotek Intan Farma';

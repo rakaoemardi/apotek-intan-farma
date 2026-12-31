@@ -54,6 +54,17 @@
                                required>
                     </div>
 
+                    @if($barcodeReady)
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label" for="medicineBarcode">Barcode produk (opsional)</label>
+                        <input type="text" id="medicineBarcode" name="barcode" autocomplete="off"
+                               class="form-control" maxlength="100" value="{{ old('barcode', $medicine->barcode) }}">
+                        <small class="text-muted">Ketik atau gunakan scanner USB/Bluetooth. Nol di awal dipertahankan.</small>
+                    </div>
+                    @else
+                        <div class="col-12 mb-3"><small class="text-muted">Barcode produk tersedia setelah migrasi fitur.</small></div>
+                    @endif
+
                     <div class="col-md-6 mb-3">
                         <label class="form-label">Nama Generik</label>
                         <input type="text" name="generic_name"
@@ -129,3 +140,11 @@
 </div>
 
 @endsection
+
+@push('scripts')
+<script>
+document.getElementById('medicineBarcode')?.addEventListener('keydown', event => {
+    if (event.key === 'Enter') event.preventDefault();
+});
+</script>
+@endpush

@@ -4,6 +4,13 @@
 
 @push('styles')
 <style>
+    .dashboard-chart { display:flex; gap:.4rem; overflow-x:auto; padding:.4rem .15rem .65rem; }
+    .dashboard-chart-bar { flex:1 0 30px; min-width:30px; border:0; background:transparent; padding:0; color:#405c50; }
+    .dashboard-bar-track { height:120px; display:flex; align-items:flex-end; justify-content:center; background:#f1f6f3; border-radius:7px; overflow:hidden; }
+    .dashboard-bar-track > span { display:block; width:80%; background:#087f5b; border-radius:5px 5px 0 0; }
+    .dashboard-chart-bar:hover .dashboard-bar-track > span, .dashboard-chart-bar[aria-pressed="true"] .dashboard-bar-track > span { background:#c78118; }
+    .dashboard-chart-bar small { display:block; font-size:.65rem; margin-top:.45rem; white-space:nowrap; }
+    .dashboard-chart-bar:focus-visible { outline:2px solid #087f5b; outline-offset:2px; }
     .welcome-card {
         background: linear-gradient(120deg, #087f5b, #20a879);
         color: white;
@@ -174,7 +181,7 @@
                     <i class="bi bi-cart-check"></i>
                 </div>
             </div>
-            <small class="text-muted">Seluruh transaksi</small>
+            <small class="text-muted">{{ $isAdmin ? "Transaksi selesai" : "Transaksi Anda" }}</small>
         </div>
     </div>
 
@@ -195,6 +202,95 @@
     </div>
 
 </div>
+
+{{-- KINERJA HARI INI DAN GRAFIK PERIODE --}}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <h5 class="fw-bold mb-0">Kinerja hari ini</h5>
+    <span class="text-muted small">{{ $isAdmin ? 'Seluruh petugas' : 'Transaksi Anda' }} · {{ now()->format('d/m/Y') }}</span>
+</div>
+<div class="row g-3 mb-4">
+    <div class="col-12 col-md-{{ $isAdmin ? '4' : '6' }}">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body">
+            <span class="text-muted small">Penjualan hari ini</span>
+            <div class="h4 fw-bold text-success mt-1 mb-0" data-dashboard-revenue>Rp {{ number_format($revenueToday, 0, ',', '.') }}</div>
+        </div></div>
+    </div>
+    <div class="col-{{ $isAdmin ? '6 col-md-4' : '12 col-md-6' }}">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body">
+            <span class="text-muted small">Transaksi hari ini</span>
+            <div class="h4 fw-bold mt-1 mb-0">{{ number_format($transactionToday) }}</div>
+        </div></div>
+    </div>
+    @if($isAdmin)
+    <div class="col-6 col-md-4">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body">
+            <span class="text-muted small">Laba kotor hari ini</span>
+            <div class="h4 fw-bold mt-1 mb-0 {{ $profitToday < 0 ? 'text-danger' : 'text-success' }}">Rp {{ number_format($profitToday, 0, ',', '.') }}</div>
+        </div></div>
+    </div>
+    @endif
+</div>
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+        <div class="d-flex justify-content-between flex-wrap align-items-start gap-3">
+            <div>
+                <h5 class="fw-bold mb-1">Grafik penjualan</h5>
+                <div class="text-muted small">{{ $days }} hari terakhir · {{ number_format($transactionPeriod) }} transaksi</div>
+                <h3 class="text-success fw-bold mt-2 mb-0">Rp {{ number_format($revenuePeriod, 0, ',', '.') }}</h3>
+            </div>
+            <div class="btn-group" role="group" aria-label="Periode grafik">
+                @foreach([7,14,30] as $period)
+                    <a class="btn {{ $days === $period ? 'btn-success' : 'btn-outline-success' }}"
+                       @if($days === $period) aria-current="page" @endif
+                       href="{{ route('dashboard', ['days' => $period]) }}">{{ $period }} hari</a>
+                @endforeach
+            </div>
+        </div>
+        @php($maxRevenue = max(1, max(array_column($daily, 'revenue'))))
+        <div class="dashboard-chart mt-4" aria-label="Grafik penjualan per hari">
+            @foreach($daily as $point)
+                <button type="button" class="dashboard-chart-bar" data-date="{{ $point['full_date'] }}"
+                        data-revenue="{{ number_format($point['revenue'], 0, ',', '.') }}"
+                        data-transactions="{{ $point['transactions'] }}"
+                        aria-label="{{ $point['full_date'] }}: Rp {{ number_format($point['revenue'], 0, ',', '.') }}, {{ $point['transactions'] }} transaksi">
+                    <span class="dashboard-bar-track"><span style="height: {{ max(0, min(100, $point['revenue'] / $maxRevenue * 100)) }}%"></span></span>
+                    <small>{{ $point['date'] }}</small>
+                </button>
+            @endforeach
+        </div>
+        <div id="dashboardChartDetail" class="small mt-3 text-muted" aria-live="polite">Pilih batang untuk melihat nilai penjualan dan jumlah transaksi.</div>
+        <details class="mt-3">
+            <summary class="text-success fw-semibold">Data grafik per tanggal</summary>
+            <div class="table-responsive">
+                <table class="table table-sm mt-2"><thead><tr><th>Tanggal</th><th>Penjualan</th><th>Transaksi</th></tr></thead>
+                <tbody>@foreach($daily as $point)<tr><td>{{ $point['full_date'] }}</td><td>Rp {{ number_format($point['revenue'], 0, ',', '.') }}</td><td>{{ $point['transactions'] }}</td></tr>@endforeach</tbody></table>
+            </div>
+        </details>
+    </div>
+</div>
+@if($isAdmin)
+<div class="row g-3 mb-4">
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body">
+            <h5 class="fw-bold mb-3">Peringatan stok</h5>
+            <a class="d-flex align-items-center justify-content-between py-2 text-decoration-none text-body" href="{{ route('batches.index') }}"><span>Stok layak jual menipis</span><span class="badge bg-warning text-dark">{{ $lowStock }} obat</span></a>
+            <a class="d-flex align-items-center justify-content-between py-2 text-decoration-none text-body" href="{{ route('reports.expiry', ['status' => 'near']) }}"><span>Kedaluwarsa dalam 90 hari</span><span class="badge bg-warning text-dark">{{ $nearExpiry }} entri</span></a>
+            <a class="d-flex align-items-center justify-content-between py-2 text-decoration-none text-body" href="{{ route('reports.expiry', ['status' => 'expired']) }}"><span>Sudah kedaluwarsa</span><span class="badge bg-danger">{{ $expired }} entri</span></a>
+        </div></div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body">
+            <h5 class="fw-bold mb-3"><i class="bi bi-shield-check text-success"></i> Backup database</h5>
+            @if($lastBackup)
+                <p class="fw-semibold mb-1">Backup terakhir: {{ \Illuminate\Support\Carbon::createFromTimestamp($lastBackup, config('app.timezone'))->format('d/m/Y H:i') }}</p>
+            @else
+                <p class="fw-semibold text-warning mb-1">Belum ada backup terverifikasi.</p>
+            @endif
+            <small class="text-muted">Jadwal harian pukul 02.00 menggunakan scheduler server.</small>
+        </div></div>
+    </div>
+</div>
+@endif
 
 {{-- MENU UTAMA --}}
 
@@ -278,6 +374,17 @@
     </div>
 
     <div class="col-6 col-md-4 col-xl-3">
+        <a href="{{ route('opnames.index') }}" class="menu-card">
+            <i class="bi bi-clipboard-check"></i><h6>Stok Opname</h6><small class="text-muted">Hitung dan sesuaikan stok</small>
+        </a>
+    </div>
+    <div class="col-6 col-md-4 col-xl-3">
+        <a href="{{ route('audit.index') }}" class="menu-card">
+            <i class="bi bi-clock-history"></i><h6>Audit Aktivitas</h6><small class="text-muted">Riwayat perubahan pengguna</small>
+        </a>
+    </div>
+
+    <div class="col-6 col-md-4 col-xl-3">
         <a href="{{ route('users.index') }}" class="menu-card">
             <i class="bi bi-person-gear"></i>
             <h6>Pengguna</h6>
@@ -320,3 +427,16 @@
 </div>
 
 @endsection
+@push('scripts')
+<script>
+const dashboardChart = document.querySelector('.dashboard-chart');
+if (dashboardChart) dashboardChart.scrollLeft = dashboardChart.scrollWidth;
+document.querySelectorAll('.dashboard-chart-bar').forEach(button => {
+    button.setAttribute('aria-pressed', 'false');
+    button.addEventListener('click', () => {
+        document.querySelectorAll('.dashboard-chart-bar').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+        document.getElementById('dashboardChartDetail').textContent = button.dataset.date + ' · Rp ' + button.dataset.revenue + ' · ' + button.dataset.transactions + ' transaksi';
+    });
+});
+</script>
+@endpush

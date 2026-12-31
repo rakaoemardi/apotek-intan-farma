@@ -255,6 +255,7 @@ class SaleController extends Controller
             return $sale;
         });
 
+        $request->attributes->set('audit_target', 'sale:'.$sale->id);
         return redirect()
             ->route('sales.show', $sale)
             ->with('success', 'Penjualan berhasil disimpan.');
