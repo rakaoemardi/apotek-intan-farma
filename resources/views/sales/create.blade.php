@@ -6,6 +6,11 @@
     .cart-quantity-control .form-control { min-width: 68px; width: 80px; text-align: center; }
     .cart-quantity-control .btn { min-width: 40px; }
     #saleCart { scroll-margin-top: 80px; }
+    .sale-money-panel { background: #f3faf6; border: 1px solid #cce8d7; border-radius: 12px; padding: 16px; }
+    .sale-money-total { font-size: clamp(1.3rem, 5vw, 1.9rem); font-weight: 750; color: #075c43; overflow-wrap: anywhere; }
+    .cart-price-detail { font-size: .8rem; color: #52645d; overflow-wrap: anywhere; }
+    .cart-line-total { font-variant-numeric: tabular-nums; white-space: normal; overflow-wrap: anywhere; }
+    .sale-money-panel .btn { flex: 1 1 auto; }
     @media (max-width: 991.98px) {
         #searchMedicine { scroll-margin-top: 80px; }
         .sale-product-toolbar {
@@ -121,6 +126,9 @@
                             <a href="#saleCart" class="btn btn-outline-success w-100 d-lg-none">
                                 <i class="bi bi-cart" aria-hidden="true"></i>
                                 Lihat Keranjang (<span id="mobileCartCount" aria-live="polite">0</span>)
+                                @unless($isEditing)
+                                    <span id="mobileCartTotal" class="d-block small fw-bold">Rp 0</span>
+                                @endunless
                             </a>
                         </div>
 
@@ -145,6 +153,16 @@
                                                     {{ $medicine->medicine_code }}
                                                     @if($medicine->barcode) · {{ $medicine->barcode }} @endif
                                                 </small>
+                                                @if(!$isEditing && !empty($priceTiers[$medicine->id]))
+                                                    @php($firstPrice = $priceTiers[$medicine->id][0]['price_cents'])
+                                                    <span class="d-block small fw-semibold text-success mt-1">
+                                                        Rp {{ number_format($firstPrice / 100, $firstPrice % 100 === 0 ? 0 : 2, ',', '.') }}
+                                                        <span class="text-muted fw-normal">/ {{ $medicine->unit }}</span>
+                                                    </span>
+                                                    @if(count($priceTiers[$medicine->id]) > 1)
+                                                        <small class="text-muted">Harga stok berikutnya dapat berbeda</small>
+                                                    @endif
+                                                @endif
                                             </td>
                                             <td><span class="d-lg-none text-muted" aria-hidden="true">Satuan: </span>{{ $medicine->unit }}</td>
                                             <td><span class="d-lg-none text-muted" aria-hidden="true">Tersedia: </span>{{ $medicine->available_stock }}</td>
@@ -156,7 +174,10 @@
                                                         data-code="{{ $medicine->medicine_code }}"
                                                         data-barcode="{{ $medicine->barcode ?? '' }}"
                                                         data-unit="{{ $medicine->unit }}"
-                                                        data-stock="{{ $medicine->available_stock }}">
+                                                        data-stock="{{ $medicine->available_stock }}"
+                                                        @unless($isEditing)
+                                                            data-price-tiers="{{ json_encode($priceTiers[$medicine->id] ?? []) }}"
+                                                        @endunless>
                                                     <i class="bi bi-plus-lg"></i> Tambah
                                                 </button>
                                             </td>
@@ -185,6 +206,7 @@
                         </h5>
                         <a href="#searchMedicine" class="btn btn-outline-secondary d-lg-none w-100 mb-3"><i class="bi bi-arrow-up" aria-hidden="true"></i> Kembali ke pilihan obat</a>
 
+                        <div class="alert alert-warning small" id="restoredCartNotice" role="status" hidden></div>
                         <div id="cartItems"></div>
 
                         <p id="emptyCart" class="text-muted text-center py-3">
@@ -193,10 +215,35 @@
 
                         <hr>
 
-                        <div class="d-flex justify-content-between mb-3">
+                        <div class="d-flex justify-content-between mb-2">
                             <span>Jenis produk</span>
                             <strong id="totalItems">0</strong>
                         </div>
+                        @unless($isEditing)
+                            <div class="d-flex justify-content-between mb-3">
+                                <span>Total unit</span><strong id="totalUnits">0</strong>
+                            </div>
+                            <div class="sale-money-panel mb-3">
+                                <div class="text-muted small fw-semibold">Total belanja</div>
+                                <div class="sale-money-total mb-3" id="cartTotal" aria-live="polite">Rp 0</div>
+                                <input type="hidden" name="quoted_total_cents" id="quotedTotalCents" value="0">
+                                <label class="form-label" for="cashPreview">Uang diterima (Rp)</label>
+                                <input type="number" inputmode="decimal" min="0" max="999999999999.99"
+                                       step="0.01" class="form-control form-control-lg" id="cashPreview"
+                                       name="cash_preview" placeholder="Contoh: 100000" autocomplete="off" value="{{ old('cash_preview') }}"
+                                       aria-describedby="cashStatus">
+                                <div class="d-flex flex-wrap gap-2 mt-2 mb-3">
+                                    <button type="button" class="btn btn-sm btn-outline-success" id="exactCash" disabled>Uang pas</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="clearCash">Kosongkan</button>
+                                </div>
+                                <div class="border-top pt-3">
+                                    <div class="text-muted small fw-semibold">Kembalian</div>
+                                    <div id="changePreview" class="h4 fw-bold mb-1" aria-live="polite">—</div>
+                                    <div class="small text-muted" id="cashStatus" role="status">Masukkan uang diterima untuk menghitung kembalian.</div>
+                                </div>
+                                <small class="d-block text-muted mt-3">Opsional. Kalkulator kasir sebelum simpan; bukan pencatatan pembayaran.</small>
+                            </div>
+                        @endunless
 
                         <div class="mb-3">
                             <label class="form-label">Catatan</label>
@@ -213,7 +260,7 @@
                                 Pengurangan dikembalikan ke stok asal; tambahan memakai FEFO yang valid pada tanggal penjualan.
                                 Harga jumlah lama tidak berubah. Tambahan memakai harga stok saat ini.
                             @else
-                                Harga dan total penjualan dihitung oleh sistem berdasarkan stok FEFO yang digunakan.
+                                Total dihitung dari harga entri stok FEFO. Sistem memeriksa ulang harga dan stok saat transaksi disimpan.
                             @endif
                         </div>
 
@@ -240,9 +287,107 @@ document.addEventListener('DOMContentLoaded', function () {
     const cartItems = document.getElementById('cartItems');
     const submitSale = document.getElementById('submitSale');
     const emptyCart = document.getElementById('emptyCart');
+    const isEditing = @json($isEditing);
+    const lineElements = new Map();
+    const cashInput = document.getElementById('cashPreview');
+    const maxCents = 99999999999999;
+    const formatter = new Intl.NumberFormat('id-ID', {minimumFractionDigits: 0, maximumFractionDigits: 2});
+    const money = cents => 'Rp ' + formatter.format(cents / 100);
+    let totalCents = null;
+    let cashCents = null;
+
+    function quoteItem(item) {
+        const quantity = Number(item.quantity);
+        if (!Number.isInteger(quantity) || quantity < 1 || quantity > Math.min(item.stock, 100000)) {
+            return null;
+        }
+        let remaining = quantity, subtotal = 0;
+        const breakdown = [];
+        for (const tier of item.priceTiers) {
+            const price = Number(tier.price_cents), available = Number(tier.quantity);
+            if (!Number.isSafeInteger(price) || price < 0 || !Number.isSafeInteger(available) || available < 1) return null;
+            const taken = Math.min(remaining, available);
+            subtotal += taken * price;
+            if (!Number.isSafeInteger(subtotal) || subtotal > maxCents) return null;
+            if (taken > 0) breakdown.push(taken + ' × ' + money(price));
+            remaining -= taken;
+            if (!remaining) break;
+        }
+        return remaining === 0 ? {quantity, subtotal, breakdown} : null;
+    }
+
+    function readCash() {
+        if (cashInput.validity.badInput) return NaN;
+        if (cashInput.value === '') return null;
+        // HTML number fields can accept exponent notation; only decimal currency is valid.
+        if (!cashInput.validity.valid || !/^\d+(?:\.\d{1,2})?$/.test(cashInput.value)) return NaN;
+        const cents = Math.round(Number(cashInput.value) * 100);
+        return Number.isSafeInteger(cents) && cents >= 0 && cents <= maxCents ? cents : NaN;
+    }
+
+    function updateSummary() {
+        if (isEditing) {
+            submitSale.disabled = cart.size === 0;
+            return;
+        }
+        let cents = 0, units = 0, valid = true;
+        cart.forEach((item, id) => {
+            const quote = quoteItem(item), elements = lineElements.get(id);
+            if (!quote) {
+                valid = false;
+                elements.subtotal.textContent = '—';
+                elements.breakdown.textContent = 'Periksa jumlah atau harga stok.';
+                return;
+            }
+            cents += quote.subtotal;
+            units += quote.quantity;
+            if (!Number.isSafeInteger(cents) || cents > maxCents) valid = false;
+            elements.subtotal.textContent = money(quote.subtotal);
+            elements.breakdown.textContent = quote.breakdown.join(' + ');
+        });
+        totalCents = valid ? cents : null;
+        const displayTotal = valid ? money(cents) : '—';
+        document.getElementById('cartTotal').textContent = displayTotal;
+        document.getElementById('mobileCartTotal').textContent = displayTotal;
+        document.getElementById('totalUnits').textContent = valid ? formatter.format(units) : '—';
+        document.getElementById('quotedTotalCents').value = valid ? String(cents) : '';
+        document.getElementById('exactCash').disabled = !valid || cart.size === 0;
+
+        cashCents = readCash();
+        const change = document.getElementById('changePreview');
+        const status = document.getElementById('cashStatus');
+        let message, changeText = '—', error = false, success = false;
+        if (!valid) {
+            message = 'Periksa jumlah dan harga setiap obat.';
+            error = true;
+        } else if (!cart.size) {
+            message = 'Tambahkan obat terlebih dahulu.';
+        } else if (cashCents === null) {
+            message = 'Masukkan uang diterima untuk menghitung kembalian.';
+        } else if (!Number.isFinite(cashCents)) {
+            message = 'Masukkan nominal uang yang valid tanpa pemisah ribuan.';
+            error = true;
+        } else if (cashCents < cents) {
+            message = 'Uang kurang ' + money(cents - cashCents);
+            changeText = money(0);
+            error = true;
+        } else {
+            changeText = money(cashCents - cents);
+            message = cashCents === cents ? 'Uang pas.' : 'Pembayaran mencukupi.';
+            success = true;
+        }
+        change.textContent = changeText;
+        change.classList.toggle('text-success', success);
+        status.textContent = message;
+        status.classList.toggle('text-danger', error);
+        status.classList.toggle('text-success', success);
+        status.classList.toggle('text-muted', !error && !success);
+        submitSale.disabled = !cart.size || !valid || error;
+    }
 
     function renderCart() {
         cartItems.replaceChildren();
+        lineElements.clear();
 
         let index = 0;
 
@@ -292,6 +437,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     item.quantity = Math.min(Number(qty.max), Math.max(1, Math.trunc(current + delta)));
                     qty.value = item.quantity;
                     updateStepButtons();
+                    updateSummary();
                 });
                 return button;
             }
@@ -306,6 +452,7 @@ document.addEventListener('DOMContentLoaded', function () {
             qty.addEventListener('input', function () {
                 item.quantity = this.value;
                 updateStepButtons();
+                updateSummary();
             });
             stepper.append(minus, qty, plus);
             updateStepButtons();
@@ -322,6 +469,18 @@ document.addEventListener('DOMContentLoaded', function () {
 
             group.append(stepper, remove);
             row.append(name, stock, hidden, group);
+            if (!isEditing) {
+                const priceRow = document.createElement('div');
+                priceRow.className = 'border-top mt-2 pt-2 d-flex justify-content-between flex-wrap gap-1 align-items-baseline';
+                const breakdown = document.createElement('small');
+                breakdown.className = 'cart-price-detail';
+                const subtotal = document.createElement('strong');
+                subtotal.className = 'cart-line-total text-success';
+                subtotal.setAttribute('aria-label', 'Subtotal ' + item.name);
+                priceRow.append(breakdown, subtotal);
+                row.append(priceRow);
+                lineElements.set(id, {breakdown, subtotal});
+            }
             cartItems.appendChild(row);
 
             index++;
@@ -330,7 +489,7 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('totalItems').textContent = cart.size;
         document.getElementById('mobileCartCount').textContent = cart.size;
         emptyCart.hidden = cart.size > 0;
-        submitSale.disabled = cart.size === 0;
+        updateSummary();
     }
 
     const products = new Map();
@@ -344,7 +503,8 @@ document.addEventListener('DOMContentLoaded', function () {
             unit: button.dataset.unit,
             code: button.dataset.code,
             barcode: button.dataset.barcode,
-            stock: Number(button.dataset.stock)
+            stock: Number(button.dataset.stock),
+            priceTiers: JSON.parse(button.dataset.priceTiers || '[]')
         });
 
         button.addEventListener('click', function () {
@@ -361,7 +521,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if ((Number(item.quantity) || 0) >= Math.min(item.stock, 100000)) {
                 return {ok: false, message: 'Jumlah maksimum stok sudah ada di keranjang.'};
             }
-            item.quantity = Math.min((Number(item.quantity) || 0) + 1, item.stock, 100000);
+            item.quantity = Math.min(Math.max(0, Math.trunc(Number(item.quantity) || 0)) + 1, item.stock, 100000);
         } else {
             if (cart.size >= 100) return {ok: false, message: 'Maksimal 100 jenis produk.'};
             cart.set(id, {...product, quantity: 1});
@@ -398,6 +558,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const previousItems = @json(old('items', $initialItems ?? []));
 
+    let unavailable = 0;
     Object.values(previousItems || {}).forEach(function (item) {
         if (!item) return;
 
@@ -409,8 +570,33 @@ document.addEventListener('DOMContentLoaded', function () {
                 ...product,
                 quantity: Number(item.quantity) || 1
             });
+        } else {
+            unavailable++;
         }
     });
+    if (unavailable) {
+        const notice = document.getElementById('restoredCartNotice');
+        notice.hidden = false;
+        notice.textContent = 'Sebagian obat pada keranjang sebelumnya tidak tersedia. Tinjau kembali keranjang sebelum menyimpan.';
+    }
+
+    if (!isEditing) {
+        cashInput.addEventListener('input', updateSummary);
+        cashInput.addEventListener('keydown', event => {
+            if (event.key === 'Enter') event.preventDefault();
+        });
+        document.getElementById('exactCash').addEventListener('click', () => {
+            if (totalCents !== null) {
+                cashInput.value = (totalCents / 100).toFixed(2);
+                updateSummary();
+            }
+        });
+        document.getElementById('clearCash').addEventListener('click', () => {
+            cashInput.value = '';
+            updateSummary();
+            cashInput.focus();
+        });
+    }
 
     renderCart();
 
@@ -438,7 +624,19 @@ document.addEventListener('DOMContentLoaded', function () {
                 return;
             }
 
-            if (!confirm(@json($isEditing ? 'Simpan perubahan dan sesuaikan stok obat?' : 'Simpan transaksi dan kurangi stok obat?'))) {
+            updateSummary();
+            if (submitSale.disabled) {
+                event.preventDefault();
+                return;
+            }
+            let question = @json($isEditing ? 'Simpan perubahan dan sesuaikan stok obat?' : 'Simpan transaksi dan kurangi stok obat?');
+            if (!isEditing) {
+                question += '\nTotal: ' + money(totalCents);
+                if (cashCents !== null && Number.isFinite(cashCents)) {
+                    question += '\nUang diterima: ' + money(cashCents) + '\nKembalian: ' + money(cashCents - totalCents);
+                }
+            }
+            if (!confirm(question)) {
                 event.preventDefault();
                 return;
             }

@@ -62,23 +62,52 @@ class SaleController extends Controller
     {
         $today = now()->toDateString();
 
+        // Read only sellable batches, in exactly the same FEFO order used when saving.
+        // Both available stock and the displayed price tiers come from this result.
         $medicines = Medicine::where('is_active', true)
-            ->withSum([
-                'batches as available_stock' => function ($query) use ($today) {
-                    $query
-                        ->where('remaining_quantity', '>', 0)
-                        ->whereDate('received_date', '<=', $today)
-                        ->whereDate('expiry_date', '>=', $today);
-                }
-            ], 'remaining_quantity')
+            ->with(['batches' => function ($query) use ($today) {
+                $this->sellableBatches($query, $today)
+                    ->select(['id', 'medicine_id', 'remaining_quantity', 'selling_price']);
+            }])
             ->orderBy('name')
             ->get()
-            ->filter(function ($medicine) {
-                return ($medicine->available_stock ?? 0) > 0;
-            })
+            ->filter(fn ($medicine) => $medicine->batches->isNotEmpty())
             ->values();
 
-        return view('sales.create', compact('medicines'));
+        $priceTiers = [];
+        foreach ($medicines as $medicine) {
+            $medicine->available_stock = (int) $medicine->batches->sum('remaining_quantity');
+            $tiers = [];
+            foreach ($medicine->batches as $batch) {
+                $price = $this->priceInCents($batch->selling_price);
+                $quantity = (int) $batch->remaining_quantity;
+                $last = count($tiers) - 1;
+                if ($last >= 0 && $tiers[$last]['price_cents'] === $price) {
+                    $tiers[$last]['quantity'] += $quantity;
+                } else {
+                    $tiers[] = ['quantity' => $quantity, 'price_cents' => $price];
+                }
+            }
+            $priceTiers[$medicine->id] = $tiers;
+            // Do not serialize full batch data (including purchase costs) into the page.
+            $medicine->unsetRelation('batches');
+        }
+
+        return view('sales.create', compact('medicines', 'priceTiers'));
+    }
+
+    private function sellableBatches($query, string $today)
+    {
+        return $query->where('remaining_quantity', '>', 0)
+            ->whereDate('received_date', '<=', $today)
+            ->whereDate('expiry_date', '>=', $today)
+            ->orderBy('expiry_date')
+            ->orderBy('id');
+    }
+
+    private function priceInCents($value): int
+    {
+        return (int) round((float) $value * 100);
     }
 
     // Detail transaksi penjualan
@@ -129,6 +158,8 @@ class SaleController extends Controller
             'items.*.medicine_id' => 'required|integer|distinct|exists:medicines,id,is_active,1',
             'items.*.quantity' => 'required|integer|min:1|max:100000',
             'notes' => 'nullable|string|max:1000',
+            'quoted_total_cents' => 'nullable|integer|min:0|max:99999999999999',
+            'cash_preview' => 'nullable|numeric|decimal:0,2|min:0|max:999999999999.99',
         ]);
 
         $sale = DB::transaction(function () use ($data) {
@@ -162,17 +193,10 @@ class SaleController extends Controller
                     ]);
                 }
 
-                $batches = MedicineBatch::where(
-                    'medicine_id',
-                    $medicine->id
-                )
-                    ->where('remaining_quantity', '>', 0)
-                    ->whereDate('received_date', '<=', $today)
-                    ->whereDate('expiry_date', '>=', $today)
-                    ->orderBy('expiry_date')
-                    ->orderBy('id')
-                    ->lockForUpdate()
-                    ->get();
+                $batches = $this->sellableBatches(
+                    MedicineBatch::where('medicine_id', $medicine->id),
+                    $today
+                )->lockForUpdate()->get();
 
                 $quantity = (int) $item['quantity'];
 
@@ -208,9 +232,7 @@ class SaleController extends Controller
                         ]);
                     }
 
-                    $unitPriceCents = (int) round(
-                        (float) $batch->selling_price * 100
-                    );
+                    $unitPriceCents = $this->priceInCents($batch->selling_price);
 
                     $lineTotalCents = $unitPriceCents * $take;
 
@@ -247,6 +269,20 @@ class SaleController extends Controller
                 }
             }
 
+            // Recompute against stock inside the transaction. Never accept the displayed
+            // quote as the sale price. A changed FEFO allocation is reviewed before saving.
+            if (isset($data['quoted_total_cents']) && (int) $data['quoted_total_cents'] !== $subtotalCents) {
+                throw ValidationException::withMessages([
+                    'quoted_total_cents' => 'Harga atau alokasi stok berubah. Tinjau kembali total keranjang sebelum menyimpan. Total saat ini: Rp '
+                        .number_format($subtotalCents / 100, 2, ',', '.').'.',
+                ]);
+            }
+            if (isset($data['cash_preview']) && $this->priceInCents($data['cash_preview']) < $subtotalCents) {
+                throw ValidationException::withMessages([
+                    'cash_preview' => 'Uang diterima kurang dari total penjualan. Periksa kembali jumlah uang.',
+                ]);
+            }
+            // Cash and change are a cashier calculator only, not payment records.
             $sale->update([
                 'subtotal' => $subtotalCents / 100,
                 'total' => $subtotalCents / 100,
