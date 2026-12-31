@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Sale;
 use App\Models\SaleDetail;
 use App\Models\MedicineBatch;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class ReportController extends Controller
 {
@@ -16,37 +18,101 @@ class ReportController extends Controller
         abort_unless($request->user()?->role === 'admin'
             && $request->user()?->is_active, 403);
 
-        $endRules = ['nullable', 'date_format:Y-m-d'];
-        if ($request->filled('start_date')) {
-            $endRules[] = 'after_or_equal:start_date';
-        }
-
+        $periodLabels = [
+            'daily' => 'Harian', 'weekly' => 'Mingguan', 'monthly' => 'Bulanan',
+            'yearly' => 'Tahunan', 'custom' => 'Rentang khusus', 'all' => 'Semua tanggal',
+        ];
         $filters = $request->validate([
-            'start_date' => ['nullable', 'date_format:Y-m-d'],
-            'end_date' => $endRules,
-        ], [
-            'end_date.after_or_equal' => 'Tanggal akhir tidak boleh sebelum tanggal awal.',
+            'period' => ['nullable', 'in:daily,weekly,monthly,yearly,custom,all'],
+            'user_id' => ['nullable', 'integer', 'min:1'],
         ]);
 
-        // Default: bulan berjalan. Dua kolom kosong berarti semua tanggal.
-        $hasDateFilter = array_key_exists('start_date', $filters)
-            || array_key_exists('end_date', $filters);
-        $startDate = $hasDateFilter ? ($filters['start_date'] ?? null)
-            : now()->startOfMonth()->toDateString();
-        $endDate = $hasDateFilter ? ($filters['end_date'] ?? null)
-            : now()->toDateString();
+        $userId = isset($filters['user_id']) ? (int) $filters['user_id'] : null;
+        $period = $filters['period'] ?? null;
+        // Legacy links with date bounds keep their meaning. Without a preset
+        // or dates, start on the current calendar month.
+        $legacyDates = $period === null && ($request->has('start_date') || $request->has('end_date'));
+        $period ??= $legacyDates ? 'custom' : 'monthly';
+        $startDate = $endDate = null;
+        $periodDate = now()->toDateString();
+
+        if ($period === 'custom') {
+            $endRules = ['nullable', 'date_format:Y-m-d'];
+            if ($request->filled('start_date')) {
+                $endRules[] = 'after_or_equal:start_date';
+            }
+            $dates = $request->validate([
+                'start_date' => ['nullable', 'date_format:Y-m-d'],
+                'end_date' => $endRules,
+            ], [
+                'end_date.after_or_equal' => 'Tanggal akhir tidak boleh sebelum tanggal awal.',
+            ]);
+            $startDate = $dates['start_date'] ?? null;
+            $endDate = $dates['end_date'] ?? null;
+            $periodDate = $startDate ?? $endDate ?? $periodDate;
+            if ($legacyDates && !$startDate && !$endDate) {
+                $period = 'all';
+            }
+        } elseif ($period !== 'all') {
+            $date = $request->validate(['period_date' => ['nullable', 'date_format:Y-m-d']]);
+            $reference = CarbonImmutable::parse($date['period_date'] ?? $periodDate)->startOfDay();
+            $periodDate = $reference->toDateString();
+            [$first, $last] = match ($period) {
+                'daily' => [$reference, $reference],
+                'weekly' => [
+                    $reference->startOfWeek(CarbonImmutable::MONDAY),
+                    $reference->endOfWeek(CarbonImmutable::SUNDAY),
+                ],
+                'monthly' => [$reference->startOfMonth(), $reference->endOfMonth()],
+                'yearly' => [$reference->startOfYear(), $reference->endOfYear()],
+            };
+            $startDate = $first->toDateString();
+            $endDate = $last->toDateString();
+        }
+
+        // Keep the exact selected reference date in print/back links so
+        // a midnight rollover cannot silently change a report's scope.
         $queryParams = [
+            'period' => $period,
+            'period_date' => $periodDate,
             'start_date' => $startDate ?? '',
             'end_date' => $endDate ?? '',
+            'user_id' => $userId ?? '',
         ];
         $printing = $request->boolean('cetak');
 
         // All report queries read a consistent snapshot of the SQLite database.
         $data = \Illuminate\Support\Facades\DB::transaction(function () use (
-            $startDate, $endDate, $printing
+            $startDate, $endDate, $printing, $userId
         ) {
+            // Include current cashiers/admins plus historical sales operators,
+            // even if the account was deactivated, deleted, or its role changed.
+            $cashiers = User::withTrashed()
+                ->where(function (Builder $users) {
+                    $users->whereIn('role', ['kasir', 'admin'])
+                        ->orWhereHas('sales', fn (Builder $sales) =>
+                            $sales->whereIn('status', ['selesai', 'completed']));
+                })
+                ->orderBy('name')->orderBy('id')
+                ->get(['id', 'name', 'role', 'is_active', 'deleted_at'])
+                ->map(fn (User $user) => [
+                    'id' => (int) $user->id,
+                    'name' => $user->name,
+                    'label' => $user->name.' — '.match ($user->role) {
+                        'kasir' => 'Kasir', 'admin' => 'Admin', default => 'Petugas lama',
+                    }.($user->trashed() ? ' (dihapus)' : (!$user->is_active ? ' (nonaktif)' : '')),
+                ]);
+            $selectedCashier = $userId === null ? null : $cashiers->firstWhere('id', $userId);
+            if ($userId !== null && $selectedCashier === null) {
+                throw ValidationException::withMessages(['user_id' => 'Petugas penjualan tidak ditemukan.']);
+            }
+            $cashierLabel = $selectedCashier['label'] ?? 'Semua petugas';
+
             // Eloquent's SoftDeletes scope excludes deleted invoices.
             $query = Sale::query()->whereIn('status', ['selesai', 'completed']);
+            if ($userId !== null) {
+                $query->where('sales.user_id', $userId);
+            }
             if ($startDate) {
                 $query->whereDate('sold_at', '>=', $startDate);
             }
@@ -82,11 +148,13 @@ class ReportController extends Controller
             }
 
             return compact('sales', 'totalTransaksi', 'totalItem',
-                'totalPenjualan', 'totalModal', 'labaKotor', 'missingDetails', 'chart', 'topMedicines');
+                'totalPenjualan', 'totalModal', 'labaKotor', 'missingDetails', 'chart', 'topMedicines',
+                'cashiers', 'cashierLabel');
         });
 
         return view($printing ? 'reports.sales-print' : 'reports.sales',
-            $data + compact('startDate', 'endDate', 'queryParams', 'printing'));
+            $data + compact('startDate', 'endDate', 'queryParams', 'printing',
+                'period', 'periodDate', 'periodLabels', 'userId'));
     }
 
     private function salesChart(Builder $query, ?string $start, ?string $end, int $count): array

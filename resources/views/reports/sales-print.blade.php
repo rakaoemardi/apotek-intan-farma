@@ -37,7 +37,7 @@
     <header>
         <h1>APOTEK INTAN FARMA</h1>
         <h2>Laporan Penjualan</h2>
-        <p>Periode: {{ $startDate ?? 'Awal data' }} sampai {{ $endDate ?? 'Akhir data' }}</p>
+        <p>Periode: {{ $startDate ?? 'Awal data' }} sampai {{ $endDate ?? 'Akhir data' }} · Petugas: {{ $cashierLabel }}</p>
     </header>
     @include('reports.partials.sales-summary')
     @include('reports.partials.sales-table')
