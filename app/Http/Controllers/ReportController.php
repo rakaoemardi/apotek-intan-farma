@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Sale;
 use App\Models\MedicineBatch;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 class ReportController extends Controller
@@ -63,6 +65,10 @@ class ReportController extends Controller
             $labaKotor = round($totalPenjualan - $totalModal, 2);
             $missingDetails = (clone $query)->whereDoesntHave('details')->count();
 
+            // Use all matching invoices, not just the current table page. The print
+            // route deliberately skips the chart query and keeps its original model.
+            $chart = $printing ? null : $this->salesChart($query, $startDate, $endDate, $totalTransaksi);
+
             $rows = $query->with(['user', 'details:id,sale_id,quantity,cost_price'])
                 ->orderByDesc('sold_at')->orderByDesc('id');
 
@@ -75,11 +81,84 @@ class ReportController extends Controller
             }
 
             return compact('sales', 'totalTransaksi', 'totalItem',
-                'totalPenjualan', 'totalModal', 'labaKotor', 'missingDetails');
+                'totalPenjualan', 'totalModal', 'labaKotor', 'missingDetails', 'chart');
         });
 
         return view($printing ? 'reports.sales-print' : 'reports.sales',
             $data + compact('startDate', 'endDate', 'queryParams', 'printing'));
+    }
+
+    private function salesChart(Builder $query, ?string $start, ?string $end, int $count): array
+    {
+        if ($count === 0) {
+            return ['period' => 'hari', 'points' => []];
+        }
+
+        $bounds = (clone $query)->toBase()
+            ->selectRaw('MIN(DATE(sold_at)) AS first_sale, MAX(DATE(sold_at)) AS last_sale')->first();
+        $first = CarbonImmutable::parse($start ?? $bounds->first_sale)->startOfDay();
+        $last = CarbonImmutable::parse($end ?? $bounds->last_sale)->startOfDay();
+        $days = (int) $first->diffInDays($last) + 1;
+        $months = ($last->year - $first->year) * 12 + $last->month - $first->month + 1;
+        $years = $last->year - $first->year + 1;
+
+        // Bounded chronological buckets, including periods with zero sales.
+        // A very long range uses multi-year buckets instead of thousands of bars.
+        $points = [];
+        $yearStep = max(1, (int) ceil($years / 40));
+        if ($days <= 45) {
+            $period = 'hari';
+            $length = 10;
+            for ($day = $first; $day->lte($last); $day = $day->addDay()) {
+                $points[$day->toDateString()] = [
+                    'label' => $day->format('d/m'), 'date' => $day->format('d/m/Y'),
+                    'revenue' => 0.0, 'transactions' => 0,
+                ];
+            }
+        } elseif ($months <= 36) {
+            $period = 'bulan';
+            $length = 7;
+            for ($month = $first->startOfMonth(); $month->lte($last); $month = $month->addMonth()) {
+                $points[$month->format('Y-m')] = [
+                    'label' => $month->format('m/Y'), 'date' => $month->format('m/Y'),
+                    'revenue' => 0.0, 'transactions' => 0,
+                ];
+            }
+        } else {
+            $period = $yearStep === 1 ? 'tahun' : 'kelompok tahun';
+            $length = 4;
+            for ($year = $first->year; $year <= $last->year; $year += $yearStep) {
+                $finalYear = min($year + $yearStep - 1, $last->year);
+                $label = $finalYear === $year ? (string) $year : $year.'–'.$finalYear;
+                $points[$year] = [
+                    'label' => $label, 'date' => $label,
+                    'revenue' => 0.0, 'transactions' => 0,
+                ];
+            }
+        }
+
+        // DATE and SUBSTR match the report's date filtering in SQLite and MySQL.
+        // The expression is internal; no user input is included in raw SQL.
+        $bucket = "SUBSTR(DATE(sold_at), 1, {$length})";
+        $totals = (clone $query)->toBase()
+            ->selectRaw("{$bucket} AS period_key, COUNT(*) AS transactions, COALESCE(SUM(total), 0) AS revenue")
+            ->groupByRaw($bucket)->get();
+
+        foreach ($totals as $row) {
+            $key = $length === 4
+                ? $first->year + intdiv((int) $row->period_key - $first->year, $yearStep) * $yearStep
+                : $row->period_key;
+            if (isset($points[$key])) {
+                $points[$key]['revenue'] += (float) $row->revenue;
+                $points[$key]['transactions'] += (int) $row->transactions;
+            }
+        }
+        foreach ($points as &$point) {
+            $point['revenue'] = round($point['revenue'], 2);
+        }
+        unset($point);
+
+        return ['period' => $period, 'points' => array_values($points)];
     }
 
     public function expiry(Request $request)

@@ -37,6 +37,8 @@
 
     @include('reports.partials.sales-summary')
 
+    @include('reports.partials.sales-chart')
+
     <div class="card border-0 shadow-sm">
         <div class="card-body">
             <h5>Rincian Transaksi</h5>
